@@ -1,0 +1,325 @@
+export const BUCHAREST_TZ = "Europe/Bucharest";
+export const DAY_MS = 86400000;
+
+export type ZonedParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+const partsFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: BUCHAREST_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23"
+});
+
+export function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function getZonedParts(date: Date = new Date()): ZonedParts {
+  const values: Record<string, number> = {};
+  for (const part of partsFormatter.formatToParts(date)) {
+    if (part.type !== "literal") {
+      values[part.type] = Number(part.value);
+    }
+  }
+  const hour = values.hour === 24 ? 0 : values.hour;
+  return {
+    year: values.year,
+    month: values.month,
+    day: values.day,
+    hour,
+    minute: values.minute,
+    second: values.second
+  };
+}
+
+export function partsToDateString(parts: Pick<ZonedParts, "year" | "month" | "day">): string {
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+}
+
+export function todayInBucharest(now: Date = new Date()): string {
+  return partsToDateString(getZonedParts(now));
+}
+
+export function timeInBucharest(now: Date = new Date()): string {
+  const parts = getZonedParts(now);
+  return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+}
+
+export function nowPartsInBucharest(now: Date = new Date()): { date: string; time: string; minutes: number } {
+  const parts = getZonedParts(now);
+  return {
+    date: partsToDateString(parts),
+    time: `${pad2(parts.hour)}:${pad2(parts.minute)}`,
+    minutes: parts.hour * 60 + parts.minute
+  };
+}
+
+export function normalizeTime(value: string | null | undefined): string {
+  if (!value) {
+    return "";
+  }
+  return value.slice(0, 5);
+}
+
+export function timeToMinutes(value: string): number {
+  const [hours, minutes] = normalizeTime(value).split(":").map(Number);
+  return (hours || 0) * 60 + (minutes || 0);
+}
+
+export function minutesToTime(minutes: number): string {
+  const normalized = ((minutes % 1440) + 1440) % 1440;
+  return `${pad2(Math.floor(normalized / 60))}:${pad2(normalized % 60)}`;
+}
+
+export function parseDateOnly(value: string): Date {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+export function isValidDateString(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = parseDateOnly(value);
+  return !Number.isNaN(date.getTime()) && toDateString(date) === value;
+}
+
+export function toDateString(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+}
+
+export function addDays(value: string, amount: number): string {
+  const date = parseDateOnly(value);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return toDateString(date);
+}
+
+export function diffCalendarDays(later: string, earlier: string): number {
+  return Math.round((parseDateOnly(later).getTime() - parseDateOnly(earlier).getTime()) / DAY_MS);
+}
+
+export function isoDayOfWeek(value: string): number {
+  const day = parseDateOnly(value).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+export function mondayOf(value: string): string {
+  return addDays(value, 1 - isoDayOfWeek(value));
+}
+
+export function weekDatesFrom(value: string): string[] {
+  const monday = mondayOf(value);
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+}
+
+export function isDateInRange(value: string, start: string, end: string): boolean {
+  return value >= start && value <= end;
+}
+
+export function weekNumberInSemester(semesterStart: string, value: string): number {
+  const startMonday = mondayOf(semesterStart);
+  const targetMonday = mondayOf(value);
+  return Math.floor(diffCalendarDays(targetMonday, startMonday) / 7) + 1;
+}
+
+function capitalize(value: string): string {
+  if (!value) {
+    return value;
+  }
+  return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
+function dateFormatter(options: Intl.DateTimeFormatOptions, locale = "ro-RO"): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+}
+
+export function formatDateLong(value: string): string {
+  return capitalize(
+    dateFormatter({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(parseDateOnly(value))
+  );
+}
+
+export function formatDateMedium(value: string): string {
+  return dateFormatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDateOnly(value));
+}
+
+export function formatDateShort(value: string): string {
+  return dateFormatter({ day: "numeric", month: "short" }).format(parseDateOnly(value));
+}
+
+export function formatWeekdayShort(value: string): string {
+  return dateFormatter({ weekday: "short" }).format(parseDateOnly(value)).replace(".", "");
+}
+
+export function formatWeekdayLong(value: string): string {
+  return capitalize(dateFormatter({ weekday: "long" }).format(parseDateOnly(value)));
+}
+
+export function formatWeekRange(start: string, end: string): string {
+  const startDate = parseDateOnly(start);
+  const endDate = parseDateOnly(end);
+  const sameMonth = startDate.getUTCMonth() === endDate.getUTCMonth();
+  const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
+  if (sameMonth && sameYear) {
+    const monthYear = dateFormatter({ month: "long", year: "numeric" }).format(startDate);
+    return `${startDate.getUTCDate()}–${endDate.getUTCDate()} ${monthYear}`;
+  }
+  return `${formatDateShort(start)} – ${formatDateShort(end)} ${endDate.getUTCFullYear()}`;
+}
+
+export function formatMonthYear(value: string): string {
+  return capitalize(dateFormatter({ month: "long", year: "numeric" }).format(parseDateOnly(value)));
+}
+
+export function formatTimestamp(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone: BUCHAREST_TZ,
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  };
+  if (getZonedParts(date).year !== getZonedParts(now).year) {
+    options.year = "numeric";
+  }
+  return new Intl.DateTimeFormat("ro-RO", options).format(date);
+}
+
+export function formatTimestampLong(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("ro-RO", {
+    timeZone: BUCHAREST_TZ,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(date);
+}
+
+export function bucharestDateTimeParts(value: string): { date: string; time: string } {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return { date: "", time: "" };
+  }
+  const parts = getZonedParts(date);
+  return {
+    date: partsToDateString(parts),
+    time: `${pad2(parts.hour)}:${pad2(parts.minute)}`
+  };
+}
+
+export function formatExamTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("ro-RO", {
+    timeZone: BUCHAREST_TZ,
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(date);
+}
+
+export function formatExamTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return new Intl.DateTimeFormat("ro-RO", {
+    timeZone: BUCHAREST_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(date);
+}
+
+export function toBucharestDateTimeInput(value: string | null): string {
+  if (!value) {
+    return "";
+  }
+  const parts = bucharestDateTimeParts(value);
+  if (!parts.date) {
+    return "";
+  }
+  return `${parts.date}T${parts.time}`;
+}
+
+export function localBucharestToUtc(value: string): Date {
+  const [datePart, timePart = "00:00"] = value.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hour, minute] = normalizeTime(timePart).split(":").map(Number);
+  const target = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = target;
+  for (let index = 0; index < 4; index += 1) {
+    const parts = getZonedParts(new Date(guess));
+    const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+    const difference = target - asUtc;
+    if (difference === 0) {
+      break;
+    }
+    guess += difference;
+  }
+  return new Date(guess);
+}
+
+export function bucharestDateAndTimeToIso(date: string, time: string): string {
+  return localBucharestToUtc(`${date}T${normalizeTime(time) || "00:00"}`).toISOString();
+}
+
+export function toZonedIsoString(date: Date = new Date()): string {
+  const parts = getZonedParts(date);
+  const datePart = partsToDateString(parts);
+  const timePart = `${pad2(parts.hour)}:${pad2(parts.minute)}:${pad2(parts.second)}`;
+  const zonedAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  const roundedUtc = date.getTime() - date.getMilliseconds();
+  const offsetMinutes = Math.round((zonedAsUtc - roundedUtc) / 60000);
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absolute = Math.abs(offsetMinutes);
+  return `${datePart}T${timePart}${sign}${pad2(Math.floor(absolute / 60))}:${pad2(absolute % 60)}`;
+}
+
+export function daysUntil(targetDate: string, fromDate: string): number {
+  return diffCalendarDays(targetDate, fromDate);
+}
+
+export function relativeDayLabel(targetDate: string, fromDate: string): string {
+  const difference = diffCalendarDays(targetDate, fromDate);
+  if (difference === 0) {
+    return "today";
+  }
+  if (difference === 1) {
+    return "tomorrow";
+  }
+  if (difference === -1) {
+    return "yesterday";
+  }
+  if (difference > 0) {
+    return `in ${difference} days`;
+  }
+  return `${Math.abs(difference)} days ago`;
+}

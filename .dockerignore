@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.gitignore
+.env*
+npm-debug.log*
+Dockerfile
+.dockerignore
+README.md
+SPEC.md
+supabase
+tsconfig.tsbuildinfo

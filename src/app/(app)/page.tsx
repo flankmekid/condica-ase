@@ -1,0 +1,638 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CalendarCheck,
+  CalendarPlus,
+  GraduationCap,
+  MapPin,
+  NotebookPen,
+  Plus
+} from "lucide-react";
+import { useOnline } from "@/components/OfflineProvider";
+import { useToast } from "@/components/ToastProvider";
+import {
+  buttonClass,
+  cn,
+  EmptyState,
+  FormError,
+  MetaSlash,
+  PageHeader,
+  PageLoader,
+  Spinner
+} from "@/components/ui";
+import { isSessionStatus } from "@/lib/attendance";
+import { saveSessionLog } from "@/lib/attendance-client";
+import { getErrorMessage } from "@/lib/errors";
+import { ATTENDANCE_STATUS_LABEL, EXCEPTION_TYPE_CLASS, EXCEPTION_TYPE_LABEL } from "@/lib/labels";
+import { getAuthenticatedUser, loadAttendanceLogs, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
+import { resolveOccurrences, weekParityForDate, type EffectiveOccurrence } from "@/lib/schedule";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useNow } from "@/lib/useNow";
+import {
+  addDays,
+  bucharestDateTimeParts,
+  diffCalendarDays,
+  formatDateLong,
+  formatDateMedium,
+  formatDateShort,
+  formatExamTime,
+  todayInBucharest,
+  weekNumberInSemester
+} from "@/lib/time";
+import type { AttendanceLogRow } from "@/types/db";
+import { semesterFormSchema } from "@/lib/validation";
+
+const QUICK_LOGS: Array<{
+  status: "present" | "absent" | "no_sheet";
+  label: string;
+  activeClass: string;
+}> = [
+  { status: "present", label: "Signed", activeClass: "chip-active-safe" },
+  { status: "absent", label: "Missed", activeClass: "chip-active-danger" },
+  { status: "no_sheet", label: "No sheet", activeClass: "chip-active-warn" }
+];
+
+function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
+  const start = todayInBucharest();
+  const [name, setName] = useState("");
+  const [startDate, setStartDate] = useState(start);
+  const [endDate, setEndDate] = useState(addDays(start, 120));
+  const [parity, setParity] = useState<"odd" | "even">("odd");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const online = useOnline();
+  const { notify } = useToast();
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    const parsed = semesterFormSchema.safeParse({
+      name,
+      start_date: startDate,
+      end_date: endDate,
+      first_week_parity: parity,
+      is_active: true
+    });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message ?? "Check the semester details.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.from("semesters").insert(parsed.data);
+      if (error) {
+        throw new Error(error.message);
+      }
+      notify("Semester created. The timetable is open.");
+      await onCreated();
+    } catch (error) {
+      setFormError(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel p-5 sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className="tone-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-md border">
+          <CalendarPlus size={18} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-[-0.02em] text-text">Start the first semester.</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-text-muted">
+            The timetable needs an active semester before subjects, slots, and the odd/even week clock can begin.
+          </p>
+        </div>
+      </div>
+      <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 grid gap-4 sm:grid-cols-2" noValidate>
+        <div className="sm:col-span-2">
+          <label htmlFor="first-semester-name" className="label">
+            semester name
+          </label>
+          <input
+            id="first-semester-name"
+            className="input"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Semestrul I · 2026–2027"
+            disabled={busy}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="first-semester-start" className="label">
+            first day
+          </label>
+          <input
+            id="first-semester-start"
+            type="date"
+            className="input"
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            disabled={busy}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="first-semester-end" className="label">
+            last day
+          </label>
+          <input
+            id="first-semester-end"
+            type="date"
+            className="input"
+            value={endDate}
+            onChange={(event) => setEndDate(event.target.value)}
+            disabled={busy}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="first-semester-parity" className="label">
+            first week is
+          </label>
+          <select
+            id="first-semester-parity"
+            className="select"
+            value={parity}
+            onChange={(event) => setParity(event.target.value === "even" ? "even" : "odd")}
+            disabled={busy}
+          >
+            <option value="odd">odd week</option>
+            <option value="even">even week</option>
+          </select>
+        </div>
+        <div className="flex items-end">
+          <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={busy || !online}>
+            {busy ? <Spinner /> : <Plus size={16} aria-hidden="true" />}
+            Create active semester
+          </button>
+        </div>
+        {formError ? (
+          <div className="sm:col-span-2">
+            <FormError message={formError} />
+          </div>
+        ) : null}
+        {!online ? (
+          <p className="hint sm:col-span-2">You are offline. Reconnect to create the semester.</p>
+        ) : null}
+      </form>
+      <p className="hint mt-4">Breaks and later semesters live in settings.</p>
+    </section>
+  );
+}
+
+function OccurrenceCard({
+  occurrence,
+  today,
+  existingLog,
+  savingKey,
+  online,
+  onQuickLog
+}: {
+  occurrence: EffectiveOccurrence;
+  today: string;
+  existingLog: AttendanceLogRow | null;
+  savingKey: string | null;
+  online: boolean;
+  onQuickLog: (occurrence: EffectiveOccurrence, status: "present" | "absent" | "no_sheet", existing: AttendanceLogRow | null) => void;
+}) {
+  const currentStatus = existingLog?.status ?? null;
+  const componentName = occurrence.componentLabel?.trim() || occurrence.componentKind;
+  const exceptionClass = occurrence.exceptionType ? EXCEPTION_TYPE_CLASS[occurrence.exceptionType] : "";
+  const disabled = !online || savingKey !== null;
+
+  return (
+    <article
+      className={cn(
+        "panel overflow-hidden p-4 sm:p-5",
+        occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
+      )}
+      style={occurrence.isCancelled ? undefined : { borderLeftColor: occurrence.subjectColor, borderLeftWidth: 3 }}
+    >
+      <div className="flex gap-4">
+        <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+          <p className="text-[15px] font-medium leading-none text-text">{occurrence.startTime}</p>
+          <p className="mt-2 text-[11px] leading-none text-text-muted">{occurrence.endTime}</p>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
+                  {occurrence.subjectName}
+                </h2>
+                {occurrence.subjectIsPersonal ? <span className="tag tone-accent">personal</span> : null}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
+                <span>{componentName}</span>
+                <MetaSlash />
+                <span>{occurrence.parity} week</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <span className="tag tone-muted">
+                <MapPin size={11} aria-hidden="true" />
+                {occurrence.roomLabel}
+              </span>
+              {occurrence.exceptionType ? (
+                <span className={cn("tag", exceptionClass)}>{EXCEPTION_TYPE_LABEL[occurrence.exceptionType]}</span>
+              ) : null}
+              {occurrence.isPersonalException ? <span className="tag tone-accent">just for you</span> : null}
+            </div>
+          </div>
+
+          {occurrence.exceptionReason ? (
+            <p className="mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
+              {occurrence.exceptionReason}
+            </p>
+          ) : null}
+
+          {occurrence.isCancelled ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <span className="meta">No attendance to log for this session.</span>
+              <Link
+                href={`/week`}
+                className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-text-secondary hover:text-text"
+              >
+                See the week
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="eyebrow mr-1">log</span>
+              {QUICK_LOGS.map((option) => {
+                const isActive = currentStatus === option.status;
+                const isSaving = savingKey === `${occurrence.key}:${option.status}`;
+                return (
+                  <button
+                    key={option.status}
+                    type="button"
+                    className={cn("chip min-h-11", isActive ? option.activeClass : "")}
+                    onClick={() => onQuickLog(occurrence, option.status, existingLog)}
+                    disabled={disabled}
+                    aria-pressed={isActive}
+                    title={!online ? "Reconnect to log attendance" : undefined}
+                  >
+                    {isSaving ? <Spinner size={12} /> : null}
+                    {option.label}
+                  </button>
+                );
+              })}
+              <Link
+                href={`/log?component=${occurrence.componentId}&date=${today}`}
+                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+              >
+                <NotebookPen size={14} aria-hidden="true" />
+                note / proof
+              </Link>
+            </div>
+          )}
+          {occurrence.source === "makeup" ? (
+            <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">
+              make-up session added to the timetable
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function TodayPage() {
+  const [context, setContext] = useState<ScheduleContext | null>(null);
+  const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const now = useNow();
+  const online = useOnline();
+  const { notify } = useToast();
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setLoading(true);
+    }
+    setError(null);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const user = await getAuthenticatedUser(supabase);
+      const [schedule, attendanceLogs] = await Promise.all([
+        loadScheduleContext(supabase, user.id),
+        loadAttendanceLogs(supabase, user.id)
+      ]);
+      setContext(schedule);
+      setLogs(attendanceLogs);
+      setUserId(user.id);
+    } catch (loadError) {
+      setError(getErrorMessage(loadError));
+    } finally {
+      if (!quiet) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const today = now ? todayInBucharest(now) : "";
+  const semester = context?.semester ?? null;
+  const activeBreak = useMemo(() => {
+    if (!context || !today) {
+      return null;
+    }
+    return context.breaks.find((item) => today >= item.start_date && today <= item.end_date) ?? null;
+  }, [context, today]);
+
+  const occurrences = useMemo(() => {
+    if (!context || !context.semester || !userId || !today) {
+      return [];
+    }
+    return resolveOccurrences({
+      startDate: today,
+      endDate: today,
+      semester: context.semester,
+      breaks: context.breaks,
+      slots: context.slots,
+      exceptions: context.exceptions,
+      components: context.components,
+      subjects: context.subjects,
+      rooms: context.rooms,
+      userId
+    });
+  }, [context, userId, today]);
+
+  const sessionLogByComponent = useMemo(() => {
+    const map = new Map<string, AttendanceLogRow>();
+    if (!today) {
+      return map;
+    }
+    const ordered = logs
+      .filter((log) => log.session_date === today && isSessionStatus(log.status))
+      .slice()
+      .sort((left, right) => right.created_at.localeCompare(left.created_at));
+    for (const log of ordered) {
+      if (!map.has(log.component_id)) {
+        map.set(log.component_id, log);
+      }
+    }
+    return map;
+  }, [logs, today]);
+
+  const nextExam = useMemo(() => {
+    if (!context || !context.semester || !today) {
+      return null;
+    }
+    const candidates = context.subjects
+      .filter((subject): subject is typeof subject & { exam_at: string } => Boolean(subject.exam_at))
+      .map((subject) => {
+        const date = bucharestDateTimeParts(subject.exam_at).date;
+        return { subject, date, timestamp: new Date(subject.exam_at).getTime() };
+      })
+      .filter((exam) => exam.date >= today)
+      .sort((left, right) => left.timestamp - right.timestamp);
+    const upcoming = candidates[0];
+    if (!upcoming) {
+      return null;
+    }
+    const days = diffCalendarDays(upcoming.date, today);
+    if (days < 0 || days > 30) {
+      return null;
+    }
+    const room = context.rooms.find((item) => item.id === upcoming.subject.exam_room_id) ?? null;
+    return { ...upcoming, days, room };
+  }, [context, today]);
+
+  async function handleQuickLog(
+    occurrence: EffectiveOccurrence,
+    status: "present" | "absent" | "no_sheet",
+    existing: AttendanceLogRow | null
+  ) {
+    if (!userId || !online || !today) {
+      return;
+    }
+    setSavingKey(`${occurrence.key}:${status}`);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const sourceType =
+        existing?.source_type ?? (occurrence.source === "makeup" ? "makeup" : "regular");
+      const saved = await saveSessionLog(supabase, {
+        id: existing?.id ?? crypto.randomUUID(),
+        userId,
+        componentId: occurrence.componentId,
+        sessionDate: today,
+        status,
+        sourceType,
+        slotId: occurrence.slotId ?? existing?.slot_id ?? null,
+        exceptionId: occurrence.exceptionId ?? existing?.exception_id ?? null,
+        guestGroupCode: existing?.guest_group_code ?? null,
+        note: existing?.note ?? null
+      });
+      setLogs((current) => [saved, ...current.filter((log) => log.id !== saved.id)]);
+      notify(`${occurrence.subjectName}: ${ATTENDANCE_STATUS_LABEL[status].toLowerCase()}.`);
+    } catch (logError) {
+      notify(getErrorMessage(logError), "error");
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  if (loading || !now) {
+    return <PageLoader />;
+  }
+
+  if (error || !context) {
+    return (
+      <>
+        <PageHeader index="01" label="today" title="Today" description="The page could not be loaded." />
+        <EmptyState icon={AlertTriangle} title="Today is out of reach." description={error ?? "Try again in a moment."}>
+          <button type="button" className={buttonClass("secondary")} onClick={() => void load()}>
+            Try again
+          </button>
+        </EmptyState>
+      </>
+    );
+  }
+
+  const todayDate = todayInBucharest(now);
+  const todayParity = semester ? weekParityForDate(semester, todayDate) : null;
+  const weekNumber = semester ? weekNumberInSemester(semester.start_date, todayDate) : null;
+  const loggedCount = occurrences.filter(
+    (occurrence) => !occurrence.isCancelled && sessionLogByComponent.has(occurrence.componentId)
+  ).length;
+
+  if (!semester || !userId) {
+    return (
+      <>
+        <PageHeader
+          index="01"
+          label="today"
+          title={formatDateLong(todayDate)}
+          description="No active semester yet. Create the first one to open the timetable."
+        />
+        <FirstSemesterCard onCreated={() => load()} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        index="01"
+        label="today"
+        title={formatDateLong(todayDate)}
+        description={activeBreak ? `${semester.name} · ${activeBreak.label}` : semester.name}
+        meta={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {todayParity ? <span className="tag tone-accent">{todayParity} week</span> : null}
+            {weekNumber !== null && weekNumber >= 1 ? (
+              <span className="tag tone-muted">week {weekNumber}</span>
+            ) : null}
+          </div>
+        }
+      />
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="section-heading">
+              <span className="index">sessions</span>
+              <span className="slash" aria-hidden="true">
+                /
+              </span>
+              <span>
+                {occurrences.length} {occurrences.length === 1 ? "class" : "classes"}
+              </span>
+            </h2>
+            <div className="flex items-center gap-3">
+              <span className="meta">
+                {loggedCount} of {occurrences.filter((occurrence) => !occurrence.isCancelled).length} logged
+              </span>
+              <Link
+                href="/week"
+                className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text"
+              >
+                Open week
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          {occurrences.length === 0 ? (
+            <EmptyState
+              icon={CalendarCheck}
+              title="No sessions today."
+              description={
+                activeBreak
+                  ? `Today is inside ${activeBreak.label}. Make-ups and moved classes still appear here when they land.`
+                  : "The timetable is clear. Check the week to see what is coming."
+              }
+            >
+              <Link href="/week" className={buttonClass("secondary")}>
+                View the week
+              </Link>
+            </EmptyState>
+          ) : (
+            <div className="space-y-3">
+              {occurrences.map((occurrence) => (
+                <OccurrenceCard
+                  key={occurrence.key}
+                  occurrence={occurrence}
+                  today={todayDate}
+                  existingLog={sessionLogByComponent.get(occurrence.componentId) ?? null}
+                  savingKey={savingKey}
+                  online={online}
+                  onQuickLog={(item, status, existing) => void handleQuickLog(item, status, existing)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-8 xl:self-start">
+          {nextExam ? (
+            <section className="panel p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="eyebrow">next exam</p>
+                  <h2 className="mt-2 text-lg font-semibold leading-tight tracking-[-0.025em] text-text">
+                    {nextExam.subject.name}
+                  </h2>
+                </div>
+                <div className="text-right font-mono tabular-nums">
+                  <p className="text-4xl font-semibold leading-none tracking-[-0.05em] text-text">
+                    {String(nextExam.days).padStart(2, "0")}
+                  </p>
+                  <p className="mt-1 text-[10px] text-text-muted">{nextExam.days === 1 ? "day" : "days"}</p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-text-secondary">
+                <p className="flex items-center gap-2">
+                  <GraduationCap size={15} className="text-text-muted" aria-hidden="true" />
+                  {formatDateMedium(nextExam.date)} · {formatExamTime(nextExam.subject.exam_at)}
+                </p>
+                <p className="flex items-center gap-2">
+                  <MapPin size={15} className="text-text-muted" aria-hidden="true" />
+                  {nextExam.room?.code || nextExam.subject.exam_notes || "Room to be confirmed"}
+                </p>
+              </div>
+              {nextExam.room?.code && nextExam.subject.exam_notes ? (
+                <p className="mt-3 line-clamp-2 text-xs leading-5 text-text-muted">{nextExam.subject.exam_notes}</p>
+              ) : null}
+              <div className="mt-4">
+                <span className="tag tone-warn">{nextExam.days === 0 ? "today" : nextExam.days === 1 ? "tomorrow" : `in ${nextExam.days} days`}</span>
+              </div>
+            </section>
+          ) : null}
+
+          <section className="panel p-5">
+            <p className="eyebrow">active semester</p>
+            <h2 className="mt-2 text-base font-semibold leading-snug tracking-[-0.02em] text-text">{semester.name}</h2>
+            <p className="mt-1 font-mono text-[11px] leading-5 text-text-muted">
+              {formatDateShort(semester.start_date)} — {formatDateShort(semester.end_date)}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {activeBreak ? (
+                <span className="tag tone-accent">break / {activeBreak.label}</span>
+              ) : todayDate < semester.start_date ? (
+                <span className="tag tone-muted">starts {formatDateShort(semester.start_date)}</span>
+              ) : todayDate > semester.end_date ? (
+                <span className="tag tone-muted">semester ended</span>
+              ) : (
+                <>
+                  <span className="tag tone-accent">{todayParity} week</span>
+                  {weekNumber !== null && weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+                </>
+              )}
+            </div>
+            <Link
+              href="/week"
+              className="mt-5 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-text-secondary hover:text-text"
+            >
+              This week&apos;s grid
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
+          </section>
+
+          <section className="panel-quiet p-5">
+            <p className="eyebrow">shorthand</p>
+            <p className="mt-2 text-sm leading-6 text-text-muted">
+              Signed adds one to your count. Missed uses up a session without adding anything. No sheet records a class
+              that had no list, so you can settle it later.
+            </p>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

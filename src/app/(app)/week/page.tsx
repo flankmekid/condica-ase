@@ -1,0 +1,911 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Ban,
+  CalendarClock,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2
+} from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Drawer } from "@/components/Drawer";
+import { useOnline } from "@/components/OfflineProvider";
+import { ExceptionModal } from "@/components/schedule/ExceptionModal";
+import { MakeupModal } from "@/components/schedule/MakeupModal";
+import { SlotModal } from "@/components/schedule/SlotModal";
+import { useToast } from "@/components/ToastProvider";
+import {
+  buttonClass,
+  cn,
+  EmptyState,
+  MetaSlash,
+  PageHeader,
+  PageLoader
+} from "@/components/ui";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  EXCEPTION_TYPE_CLASS,
+  EXCEPTION_TYPE_LABEL,
+  WEEKDAY_OPTIONS,
+  componentDisplayName
+} from "@/lib/labels";
+import { getAuthenticatedUser, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
+import {
+  resolveOccurrences,
+  weekParityForDate,
+  type EffectiveOccurrence
+} from "@/lib/schedule";
+import {
+  scopeOwnerId,
+  type ExceptionMode,
+  type OverrideScope
+} from "@/lib/schedule-scope";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useNow } from "@/lib/useNow";
+import {
+  addDays,
+  formatDateLong,
+  formatWeekRange,
+  formatWeekdayLong,
+  formatWeekdayShort,
+  isoDayOfWeek,
+  mondayOf,
+  todayInBucharest,
+  weekNumberInSemester
+} from "@/lib/time";
+import type {
+  ScheduleExceptionRow,
+  ScheduleSlotRow
+} from "@/types/db";
+import { softDeleteUpdateSchema } from "@/lib/validation";
+
+type RemoveTarget = {
+  exception: ScheduleExceptionRow;
+  kind: "override" | "makeup";
+};
+
+type ExceptionActionState = {
+  occurrence: EffectiveOccurrence;
+  mode: ExceptionMode;
+  scope: OverrideScope;
+  existing: ScheduleExceptionRow | null;
+};
+
+type MakeupModalState = {
+  exception: ScheduleExceptionRow | null;
+  defaultDate: string;
+};
+
+export default function WeekPage() {
+  const [context, setContext] = useState<ScheduleContext | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [showCancelled, setShowCancelled] = useState(true);
+  const [selectedOccurrence, setSelectedOccurrence] = useState<EffectiveOccurrence | null>(null);
+  const [scope, setScope] = useState<OverrideScope>("group");
+  const [slotModal, setSlotModal] = useState<{ slot: ScheduleSlotRow | null } | null>(null);
+  const [makeupModal, setMakeupModal] = useState<MakeupModalState | null>(null);
+  const [exceptionAction, setExceptionAction] = useState<ExceptionActionState | null>(null);
+  const [deleteSlotTarget, setDeleteSlotTarget] = useState<ScheduleSlotRow | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
+  const [deletingSlot, setDeletingSlot] = useState(false);
+  const [removingException, setRemovingException] = useState(false);
+  const now = useNow();
+  const online = useOnline();
+  const { notify } = useToast();
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setLoading(true);
+    }
+    setError(null);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const user = await getAuthenticatedUser(supabase);
+      const schedule = await loadScheduleContext(supabase, user.id);
+      setContext(schedule);
+      setUserId(user.id);
+    } catch (loadError) {
+      setError(getErrorMessage(loadError));
+    } finally {
+      if (!quiet) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const today = now ? todayInBucharest(now) : "";
+  const weekStart = today ? addDays(mondayOf(today), weekOffset * 7) : "";
+  const weekEnd = weekStart ? addDays(weekStart, 6) : "";
+
+  const occurrences = useMemo(() => {
+    if (!context?.semester || !userId || !weekStart || !weekEnd) {
+      return [];
+    }
+    return resolveOccurrences({
+      startDate: weekStart,
+      endDate: weekEnd,
+      semester: context.semester,
+      breaks: context.breaks,
+      slots: context.slots,
+      exceptions: context.exceptions,
+      components: context.components,
+      subjects: context.subjects,
+      rooms: context.rooms,
+      userId
+    });
+  }, [context, userId, weekStart, weekEnd]);
+
+  if (loading || !now) {
+    return <PageLoader />;
+  }
+
+  if (error || !context) {
+    return (
+      <>
+        <PageHeader index="02" label="week" title="Week" description="The weekly timetable could not be loaded." />
+        <EmptyState icon={AlertTriangle} title="The week is out of reach." description={error ?? "Try again in a moment."}>
+          <button type="button" className={buttonClass("secondary")} onClick={() => void load()}>
+            Try again
+          </button>
+        </EmptyState>
+      </>
+    );
+  }
+
+  if (!context.semester) {
+    return (
+      <>
+        <PageHeader
+          index="02"
+          label="week"
+          title="Week"
+          description="The odd/even weekly grid lives inside an active semester."
+        />
+        <EmptyState
+          icon={CalendarPlus}
+          title="No active semester yet."
+          description="Create and activate a semester in settings, then add recurring slots here."
+        >
+          <Link href="/settings" className={buttonClass("secondary")}>
+            Open settings
+          </Link>
+        </EmptyState>
+      </>
+    );
+  }
+
+  const semester = context.semester;
+  const weekDates = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  const activeSelectedDay =
+    selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
+      ? selectedDay
+      : today >= weekStart && today <= weekEnd
+        ? today
+        : weekStart;
+  const weekNumber = weekNumberInSemester(semester.start_date, weekStart);
+  const parity = weekParityForDate(semester, weekStart);
+  const weekTitle =
+    weekStart > semester.end_date
+      ? "After the semester"
+      : weekEnd < semester.start_date
+        ? "Before the semester"
+        : `Week ${Math.max(1, weekNumber)}`;
+  const displayedOccurrences = showCancelled ? occurrences : occurrences.filter((occurrence) => !occurrence.isCancelled);
+  const hiddenCancelled = occurrences.length - displayedOccurrences.length;
+  const canMutate = online && Boolean(userId);
+  const hasComponents = context.components.length > 0;
+  const occurrencesByDate = new Map<string, EffectiveOccurrence[]>();
+  for (const occurrence of displayedOccurrences) {
+    const list = occurrencesByDate.get(occurrence.date);
+    if (list) {
+      list.push(occurrence);
+    } else {
+      occurrencesByDate.set(occurrence.date, [occurrence]);
+    }
+  }
+
+  function shiftWeek(step: number) {
+    setWeekOffset((current) => current + step);
+    setSelectedDay(null);
+    setSelectedOccurrence(null);
+  }
+
+  function goToCurrentWeek() {
+    setWeekOffset(0);
+    setSelectedDay(null);
+    setSelectedOccurrence(null);
+  }
+
+  function openOccurrence(occurrence: EffectiveOccurrence) {
+    setSelectedOccurrence(occurrence);
+    setScope(occurrence.isPersonalException || occurrence.subjectIsPersonal ? "personal" : "group");
+  }
+
+  function openSlotEditor(slot: ScheduleSlotRow | null) {
+    setSlotModal({ slot });
+    setSelectedOccurrence(null);
+  }
+
+  function openOneOff(mode: ExceptionMode) {
+    if (!context || !selectedOccurrence || !selectedOccurrence.slotId) {
+      return;
+    }
+    const ownerId = scopeOwnerId(scope, userId ?? "");
+    const existing =
+      context.exceptions.find(
+        (exception) =>
+          exception.slot_id === selectedOccurrence.slotId &&
+          exception.target_date === selectedOccurrence.date &&
+          exception.owner_id === ownerId
+      ) ?? null;
+    setExceptionAction({
+      occurrence: selectedOccurrence,
+      mode,
+      scope,
+      existing
+    });
+    setSelectedOccurrence(null);
+  }
+
+  function openNewMakeup() {
+    setMakeupModal({ exception: null, defaultDate: activeSelectedDay });
+  }
+
+  function openMakeupEditor(exception: ScheduleExceptionRow) {
+    setMakeupModal({ exception, defaultDate: exception.target_date });
+    setSelectedOccurrence(null);
+  }
+
+  function requestRemoveException(exception: ScheduleExceptionRow, kind: "override" | "makeup") {
+    setRemoveTarget({ exception, kind });
+    setSelectedOccurrence(null);
+  }
+
+  async function handleDeleteSlot() {
+    if (!deleteSlotTarget || !userId) {
+      return;
+    }
+    const parsed = softDeleteUpdateSchema.safeParse({
+      deleted_at: new Date().toISOString(),
+      updated_by: userId
+    });
+    if (!parsed.success) {
+      notify("The delete request was invalid.", "error");
+      return;
+    }
+    setDeletingSlot(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error: deleteError } = await supabase
+        .from("schedule_slots")
+        .update(parsed.data)
+        .eq("id", deleteSlotTarget.id);
+      if (deleteError) {
+        throw new Error(deleteError.message);
+      }
+      notify("Base slot deleted. It can be restored from history.");
+      setDeleteSlotTarget(null);
+      await load(true);
+    } catch (deleteError) {
+      notify(getErrorMessage(deleteError), "error");
+    } finally {
+      setDeletingSlot(false);
+    }
+  }
+
+  async function handleRemoveException() {
+    if (!removeTarget || !userId) {
+      return;
+    }
+    const parsed = softDeleteUpdateSchema.safeParse({
+      deleted_at: new Date().toISOString(),
+      updated_by: userId
+    });
+    if (!parsed.success) {
+      notify("The delete request was invalid.", "error");
+      return;
+    }
+    setRemovingException(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error: deleteError } = await supabase
+        .from("schedule_exceptions")
+        .update(parsed.data)
+        .eq("id", removeTarget.exception.id);
+      if (deleteError) {
+        throw new Error(deleteError.message);
+      }
+      notify(
+        removeTarget.kind === "makeup"
+          ? "Make-up removed. It can be restored from history."
+          : "One-off override removed. It can be restored from history."
+      );
+      setRemoveTarget(null);
+      await load(true);
+    } catch (deleteError) {
+      notify(getErrorMessage(deleteError), "error");
+    } finally {
+      setRemovingException(false);
+    }
+  }
+
+  function renderOccurrenceButton(occurrence: EffectiveOccurrence) {
+    const componentName = occurrence.componentLabel?.trim() || occurrence.componentKind;
+    return (
+      <button
+        key={occurrence.key}
+        type="button"
+        onClick={() => openOccurrence(occurrence)}
+        className={cn(
+          "w-full rounded-md border border-border bg-bg p-2.5 text-left transition-colors hover:bg-surface-hover",
+          occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
+        )}
+        style={occurrence.isCancelled ? undefined : { borderLeftColor: occurrence.subjectColor, borderLeftWidth: 3 }}
+        aria-label={`${occurrence.subjectName}, ${occurrence.startTime} to ${occurrence.endTime}, ${occurrence.roomLabel}${
+          occurrence.isCancelled ? ", cancelled" : ""
+        }`}
+      >
+        <p className="font-mono text-[10px] leading-4 tabular-nums text-text-muted">
+          {occurrence.startTime}–{occurrence.endTime}
+        </p>
+        <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{occurrence.subjectName}</p>
+        <p className="mt-1 truncate font-mono text-[10px] leading-4 text-text-muted">
+          {occurrence.roomLabel} / {componentName}
+        </p>
+        {occurrence.exceptionType ? (
+          <span className={cn("tag mt-2", EXCEPTION_TYPE_CLASS[occurrence.exceptionType])}>
+            {EXCEPTION_TYPE_LABEL[occurrence.exceptionType]}
+          </span>
+        ) : null}
+        {occurrence.isPersonalException ? (
+          <span className="ml-1.5 font-mono text-[9px] leading-4 text-text-muted">for me</span>
+        ) : null}
+      </button>
+    );
+  }
+
+  const selected = selectedOccurrence;
+  const selectedException = selected?.exceptionId
+    ? context.exceptions.find((exception) => exception.id === selected.exceptionId) ?? null
+    : null;
+  const selectedSlot = selected?.slotId
+    ? context.slots.find((slot) => slot.id === selected.slotId) ?? null
+    : null;
+  const selectedIsCrossDayMoved = Boolean(
+    selected && selectedException?.exception_type === "moved" && selectedException.target_date !== selected.date
+  );
+  const selectedCanRemove = Boolean(
+    selected &&
+      selectedException &&
+      (scope === "personal" ? selected.isPersonalException : !selected.isPersonalException)
+  );
+  const selectedComponent = selected
+    ? context.components.find((component) => component.id === selected.componentId) ?? null
+    : null;
+  const selectedBreak = selected
+    ? context.breaks.find((item) => selected.date >= item.start_date && selected.date <= item.end_date) ?? null
+    : null;
+
+  return (
+    <>
+      <PageHeader
+        index="02"
+        label="week"
+        title={weekTitle}
+        description={`${formatWeekRange(weekStart, weekEnd)} · ${semester.name}`}
+        meta={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="tag tone-accent">{parity} week</span>
+            {weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+          </div>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className={buttonClass("secondary")}
+              onClick={openNewMakeup}
+              disabled={!canMutate || !hasComponents}
+              title={!hasComponents ? "Add a subject component first." : undefined}
+            >
+              <CalendarPlus size={16} aria-hidden="true" />
+              Add make-up
+            </button>
+            <button
+              type="button"
+              className={buttonClass("primary")}
+              onClick={() => openSlotEditor(null)}
+              disabled={!canMutate || !hasComponents}
+              title={!hasComponents ? "Add a subject component first." : undefined}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add recurring slot
+            </button>
+          </>
+        }
+      />
+
+      {!online ? <p className="hint mb-4">Offline. Timetable edits are locked until the connection returns.</p> : null}
+
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm", "btn-icon")}
+            onClick={() => shiftWeek(-1)}
+            aria-label="Previous week"
+          >
+            <ChevronLeft size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm")}
+            onClick={goToCurrentWeek}
+            disabled={weekOffset === 0}
+          >
+            This week
+          </button>
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm", "btn-icon")}
+            onClick={() => shiftWeek(1)}
+            aria-label="Next week"
+          >
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {hiddenCancelled > 0 ? (
+            <span className="meta">
+              {hiddenCancelled} cancelled {hiddenCancelled === 1 ? "session" : "sessions"} hidden
+            </span>
+          ) : null}
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-text-secondary">
+            <input
+              type="checkbox"
+              checked={showCancelled}
+              onChange={(event) => setShowCancelled(event.target.checked)}
+            />
+            Show cancelled
+          </label>
+        </div>
+      </div>
+
+      {!hasComponents ? (
+        <div className="mb-4">
+          <EmptyState
+            icon={CalendarPlus}
+            title="The grid needs at least one component."
+            description="Create a subject and a component first. Recurring slots attach to components, not directly to subjects."
+          >
+            <Link href="/subjects" className={buttonClass("secondary")}>
+              Go to subjects
+            </Link>
+          </EmptyState>
+        </div>
+      ) : null}
+
+      <div className="hidden gap-2 xl:grid xl:grid-cols-7">
+        {weekDates.map((date) => {
+          const dayBreak = context.breaks.find((item) => date >= item.start_date && date <= item.end_date) ?? null;
+          const dayOccurrences = occurrencesByDate.get(date) ?? [];
+          const isToday = date === today;
+          return (
+            <section
+              key={date}
+              className="flex min-h-[15rem] min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+              aria-label={formatWeekdayLong(date)}
+            >
+              <div
+                className={cn(
+                  "flex items-center justify-between gap-2 border-b border-border px-3 py-2.5",
+                  isToday ? "bg-surface-hover" : ""
+                )}
+              >
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[10px] leading-none text-text-muted">{formatWeekdayShort(date)}</span>
+                  <span className="font-mono text-sm font-medium leading-none tabular-nums text-text">
+                    {date.slice(8, 10)}
+                  </span>
+                </div>
+                {isToday ? <span className="tag tone-accent">today</span> : null}
+              </div>
+              {dayBreak ? (
+                <p className="border-b border-border px-3 py-1.5 font-mono text-[10px] leading-4 text-text-muted">
+                  break / {dayBreak.label}
+                </p>
+              ) : null}
+              <div className="flex flex-1 flex-col gap-2 p-2">
+                {dayOccurrences.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-border px-2 py-3 text-center font-mono text-[10px] leading-4 text-text-muted">
+                    {dayBreak ? "regular slots paused" : "no sessions"}
+                  </p>
+                ) : (
+                  dayOccurrences.map((occurrence) => renderOccurrenceButton(occurrence))
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="xl:hidden">
+        <div className="mb-3 grid grid-cols-7 gap-1.5">
+          {weekDates.map((date) => {
+            const isSelected = date === activeSelectedDay;
+            const isToday = date === today;
+            return (
+              <button
+                key={date}
+                type="button"
+                onClick={() => setSelectedDay(date)}
+                aria-pressed={isSelected}
+                aria-label={formatDateLong(date)}
+                className={cn(
+                  "min-h-14 rounded-md border px-1 py-2 text-center transition-colors",
+                  isSelected
+                    ? "border-accent bg-accent-soft text-text"
+                    : "border-border bg-surface text-text-muted hover:bg-surface-hover"
+                )}
+              >
+                <span className="block font-mono text-[9px] leading-none">{formatWeekdayShort(date)}</span>
+                <span
+                  className={cn(
+                    "mt-1.5 block font-mono text-sm font-medium leading-none tabular-nums",
+                    isToday && !isSelected ? "text-accent-ink" : ""
+                  )}
+                >
+                  {date.slice(8, 10)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <section className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay)}>
+          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <div className="min-w-0">
+              <p className="eyebrow">{formatWeekdayLong(activeSelectedDay)}</p>
+              <p className="mt-1 text-sm font-medium leading-5 text-text">{formatDateLong(activeSelectedDay)}</p>
+            </div>
+            {activeSelectedDay === today ? <span className="tag tone-accent">today</span> : null}
+          </div>
+          {(() => {
+            const dayBreak =
+              context.breaks.find(
+                (item) => activeSelectedDay >= item.start_date && activeSelectedDay <= item.end_date
+              ) ?? null;
+            return dayBreak ? (
+              <p className="border-b border-border px-4 py-2 font-mono text-[10px] leading-4 text-text-muted">
+                break / {dayBreak.label}
+              </p>
+            ) : null;
+          })()}
+          <div className="space-y-2 p-3">
+            {(occurrencesByDate.get(activeSelectedDay) ?? []).length === 0 ? (
+              <p className="rounded-md border border-dashed border-border px-3 py-5 text-center font-mono text-[10px] leading-5 text-text-muted">
+                no sessions on this day
+              </p>
+            ) : (
+              (occurrencesByDate.get(activeSelectedDay) ?? []).map((occurrence) => renderOccurrenceButton(occurrence))
+            )}
+          </div>
+        </section>
+      </div>
+
+      {selected ? (
+        <Drawer
+          open
+          onClose={() => setSelectedOccurrence(null)}
+          eyebrow={formatDateLong(selected.date)}
+          title={selected.subjectName}
+        >
+          <div className="space-y-5">
+            <div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {selected.exceptionType ? (
+                  <span className={cn("tag", EXCEPTION_TYPE_CLASS[selected.exceptionType])}>
+                    {EXCEPTION_TYPE_LABEL[selected.exceptionType]}
+                  </span>
+                ) : null}
+                {selected.isPersonalException ? <span className="tag tone-accent">just for you</span> : null}
+                {selected.subjectIsPersonal ? <span className="tag tone-accent">personal subject</span> : null}
+                {selected.source === "makeup" ? <span className="tag tone-safe">make-up</span> : null}
+                {selected.isCancelled ? <span className="tag tone-danger">cancelled</span> : null}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs leading-5 text-text-secondary">
+                <span className="tabular-nums">
+                  {selected.startTime}–{selected.endTime}
+                </span>
+                <MetaSlash />
+                <span>{selected.roomLabel}</span>
+                <MetaSlash />
+                <span>{selectedComponent ? componentDisplayName(selectedComponent) : selected.componentKind}</span>
+              </div>
+              {selectedBreak ? (
+                <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">
+                  inside {selectedBreak.label}; only one-off sessions appear here.
+                </p>
+              ) : null}
+              {selected.exceptionReason ? (
+                <p className="panel-quiet mt-4 p-3 text-sm leading-6 text-text-secondary">{selected.exceptionReason}</p>
+              ) : null}
+            </div>
+
+            {selected.source === "makeup" && selectedException ? (
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="label">make-up session</p>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "md", "w-full")}
+                  onClick={() => openMakeupEditor(selectedException)}
+                  disabled={!canMutate}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                  Edit make-up
+                </button>
+                <button
+                  type="button"
+                  className={buttonClass("danger", "md", "w-full")}
+                  onClick={() => requestRemoveException(selectedException, "makeup")}
+                  disabled={!canMutate}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Remove make-up
+                </button>
+              </div>
+            ) : selectedIsCrossDayMoved && selectedException ? (
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="label">moved session</p>
+                <p className="text-sm leading-6 text-text-muted">
+                  This session normally belongs to {formatDateLong(selectedException.target_date)}. Remove the move to put
+                  it back, or edit the base slot.
+                </p>
+                {selectedSlot ? (
+                  <button
+                    type="button"
+                    className={buttonClass("secondary", "md", "w-full")}
+                    onClick={() => openSlotEditor(selectedSlot)}
+                    disabled={!canMutate}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit base slot
+                  </button>
+                ) : null}
+                {selectedCanRemove ? (
+                  <button
+                    type="button"
+                    className={buttonClass("danger", "md", "w-full")}
+                    onClick={() => requestRemoveException(selectedException, "override")}
+                    disabled={!canMutate}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    Remove move
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <div className="border-t border-border pt-4">
+                  <p className="label">one-off updates apply to</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={scope === "group"}
+                      onClick={() => setScope("group")}
+                      disabled={selected.subjectIsPersonal}
+                      className={cn(
+                        "min-h-12 rounded-md border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                        scope === "group" && !selected.subjectIsPersonal
+                          ? "border-accent bg-accent-soft text-text"
+                          : "border-border text-text-muted hover:bg-surface-hover"
+                      )}
+                    >
+                      <span className="block text-sm font-medium">Group-wide</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-text-muted">
+                        {selected.subjectIsPersonal ? "Not available on personal subjects" : "Everyone sees it"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={scope === "personal"}
+                      onClick={() => setScope("personal")}
+                      className={cn(
+                        "min-h-12 rounded-md border px-3 py-2.5 text-left transition-colors",
+                        scope === "personal"
+                          ? "border-accent bg-accent-soft text-text"
+                          : "border-border text-text-muted hover:bg-surface-hover"
+                      )}
+                    >
+                      <span className="block text-sm font-medium">Just for me</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-text-muted">Personal overlay</span>
+                    </button>
+                  </div>
+                  <p className="hint">
+                    {selected.subjectIsPersonal
+                      ? "Personal subjects can only have personal overrides."
+                      : "One-off actions only affect this date. Personal overlays win over group changes."}
+                  </p>
+                </div>
+
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="label">this date only</p>
+                  <button
+                    type="button"
+                    className={buttonClass("secondary", "md", "w-full")}
+                    onClick={() => selectedSlot && openSlotEditor(selectedSlot)}
+                    disabled={!canMutate || !selectedSlot}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit base slot
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonClass("secondary", "md", "w-full")}
+                    onClick={() => openOneOff("room_change")}
+                    disabled={!canMutate || !selectedSlot}
+                  >
+                    <MapPin size={15} aria-hidden="true" />
+                    Change room (this day only)
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonClass("secondary", "md", "w-full")}
+                    onClick={() => openOneOff("moved")}
+                    disabled={!canMutate || !selectedSlot}
+                  >
+                    <CalendarClock size={15} aria-hidden="true" />
+                    Move (this day only)
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonClass("danger", "md", "w-full")}
+                    onClick={() => openOneOff("cancelled")}
+                    disabled={!canMutate || !selectedSlot || selected.isCancelled}
+                  >
+                    <Ban size={15} aria-hidden="true" />
+                    Cancel (this day only)
+                  </button>
+                  {selectedCanRemove && selectedException ? (
+                    <button
+                      type="button"
+                      className={buttonClass("ghost", "md", "w-full")}
+                      onClick={() => requestRemoveException(selectedException, "override")}
+                      disabled={!canMutate}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                      Remove this override
+                    </button>
+                  ) : null}
+                  {!online ? (
+                    <p className="hint">Reconnect to edit the timetable.</p>
+                  ) : !selectedSlot ? (
+                    <p className="hint">This occurrence has no base slot to override.</p>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+        </Drawer>
+      ) : null}
+
+      {slotModal && userId ? (
+        <SlotModal
+          slot={slotModal.slot}
+          components={context.components}
+          subjects={context.subjects}
+          rooms={context.rooms}
+          userId={userId}
+          defaultDay={isoDayOfWeek(activeSelectedDay)}
+          onClose={() => setSlotModal(null)}
+          onSaved={async () => {
+            setSlotModal(null);
+            await load(true);
+          }}
+          onDeleteRequest={
+            slotModal.slot
+              ? (slot) => {
+                  setSlotModal(null);
+                  setDeleteSlotTarget(slot);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
+      {makeupModal && userId ? (
+        <MakeupModal
+          components={context.components}
+          subjects={context.subjects}
+          rooms={context.rooms}
+          userId={userId}
+          existing={makeupModal.exception}
+          defaultDate={makeupModal.defaultDate}
+          onClose={() => setMakeupModal(null)}
+          onSaved={async () => {
+            setMakeupModal(null);
+            setSelectedOccurrence(null);
+            await load(true);
+          }}
+        />
+      ) : null}
+
+      {exceptionAction && userId ? (
+        <ExceptionModal
+          occurrence={exceptionAction.occurrence}
+          mode={exceptionAction.mode}
+          scope={exceptionAction.scope}
+          existing={exceptionAction.existing}
+          rooms={context.rooms}
+          userId={userId}
+          onClose={() => setExceptionAction(null)}
+          onSaved={async () => {
+            setExceptionAction(null);
+            await load(true);
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteSlotTarget)}
+        onClose={() => {
+          if (!deletingSlot) {
+            setDeleteSlotTarget(null);
+          }
+        }}
+        onConfirm={handleDeleteSlot}
+        title="Delete this base slot?"
+        description={
+          deleteSlotTarget ? (
+            <p>
+              <strong className="text-text">
+                {WEEKDAY_OPTIONS.find((option) => option.value === deleteSlotTarget.day_of_week)?.label ?? "Weekly"}{" "}
+                {deleteSlotTarget.start_time.slice(0, 5)}–{deleteSlotTarget.end_time.slice(0, 5)}
+              </strong>{" "}
+              will disappear from every matching week. It is a soft delete and can be restored from history.
+            </p>
+          ) : null
+        }
+        confirmLabel="Delete base slot"
+        busy={deletingSlot}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        onClose={() => {
+          if (!removingException) {
+            setRemoveTarget(null);
+          }
+        }}
+        onConfirm={handleRemoveException}
+        title={removeTarget?.kind === "makeup" ? "Remove this make-up?" : "Remove this one-off override?"}
+        description={
+          removeTarget ? (
+            <p>
+              <strong className="text-text">{formatDateLong(removeTarget.exception.target_date)}</strong> will return to
+              the base timetable. The {removeTarget.kind === "makeup" ? "make-up" : "override"} is soft-deleted and stays
+              recoverable from history.
+            </p>
+          ) : null
+        }
+        confirmLabel={removeTarget?.kind === "makeup" ? "Remove make-up" : "Remove override"}
+        busy={removingException}
+      />
+    </>
+  );
+}
