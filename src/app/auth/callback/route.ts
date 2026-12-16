@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { sanitizeNextPath } from "@/lib/auth";
+import { NEXT_PATH_COOKIE, sanitizeNextPath } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function loginErrorUrl(request: NextRequest, message: string): URL {
@@ -10,30 +10,52 @@ function loginErrorUrl(request: NextRequest, message: string): URL {
   return url;
 }
 
+function redirectAndClearNextCookie(url: URL): NextResponse {
+  const response = NextResponse.redirect(url);
+  response.cookies.set(NEXT_PATH_COOKIE, "", { path: "/", maxAge: 0 });
+  return response;
+}
+
+function readNextCookie(request: NextRequest): string | null {
+  const raw = request.cookies.get(NEXT_PATH_COOKIE)?.value;
+  if (!raw) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(raw);
+  } catch (error) {
+    void error;
+    return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const providerError =
     request.nextUrl.searchParams.get("error_description") ?? request.nextUrl.searchParams.get("error");
 
   if (providerError) {
-    return NextResponse.redirect(loginErrorUrl(request, providerError));
+    return redirectAndClearNextCookie(loginErrorUrl(request, providerError));
   }
   if (!code) {
-    return NextResponse.redirect(loginErrorUrl(request, "The sign-in link is incomplete. Request a new one."));
+    return redirectAndClearNextCookie(
+      loginErrorUrl(request, "The sign-in link is incomplete. Request a new one.")
+    );
   }
 
   try {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(loginErrorUrl(request, error.message));
+      return redirectAndClearNextCookie(loginErrorUrl(request, error.message));
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Sign-in could not be completed.";
-    return NextResponse.redirect(loginErrorUrl(request, message));
+    return redirectAndClearNextCookie(loginErrorUrl(request, message));
   }
 
-  const next = sanitizeNextPath(request.nextUrl.searchParams.get("next"));
-  const destination = new URL(next, request.nextUrl.origin);
-  return NextResponse.redirect(destination);
+  const queryNext = request.nextUrl.searchParams.get("next");
+  const cookieNext = readNextCookie(request);
+  const next = sanitizeNextPath(queryNext ?? cookieNext);
+  return redirectAndClearNextCookie(new URL(next, request.nextUrl.origin));
 }

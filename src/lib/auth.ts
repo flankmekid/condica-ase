@@ -1,3 +1,5 @@
+export const NEXT_PATH_COOKIE = "condica_next";
+
 export function sanitizeNextPath(value: string | null | undefined): string {
   if (
     !value ||

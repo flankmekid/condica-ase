@@ -64,10 +64,19 @@ https://ase.apocrypha.ro/auth/callback
 http://localhost:3000/auth/callback
 ```
 
-5. Enable the Google provider. Its authorized redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. The login button requests the `stud.ase.ro` hosted-domain hint.
+The app always uses `/auth/callback` as the redirect target and keeps the post-login path in a short-lived cookie, so no wildcard is required. Localhost works for Google OAuth once that callback URL is on the allow list.
+
+5. Enable the Google provider. In Google Cloud, add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI; adding `http://localhost:3000` and `https://ase.apocrypha.ro` as authorized JavaScript origins is optional but useful. The login button requests the `stud.ase.ro` hosted-domain hint.
 6. Configure custom SMTP if the magic-link fallback will be used in production.
 7. Register the Before User Created hook under Authentication > Hooks and point it at `public.hook_restrict_ase_domain`. This enforces both the `@stud.ase.ro` domain and membership in `allowed_emails`.
 8. Keep the `attendance-proofs` bucket private. The migration creates it with a 1 MB limit, image MIME restrictions, and per-user folder policies.
+
+## Troubleshooting
+
+- **`Supabase is missing from this build`** — the `NEXT_PUBLIC_*` values were added after the last build. Run `npm run build` and restart.
+- **`Unsupported provider: provider is not enabled`** — Google is disabled in Supabase Auth. Enable it under Authentication → Providers → Google. The login page checks this and shows a setup notice instead of sending the browser to the raw Supabase error.
+- **`permission denied for table ...`** — apply `supabase/migrations/0002_grant_api_roles.sql`.
+- **Google sign-in returns to the wrong page** — confirm the Supabase Site URL and both `/auth/callback` redirect URLs above, and that the Google Cloud redirect URI points at the Supabase project, not at the app domain.
 
 ## Routes
 

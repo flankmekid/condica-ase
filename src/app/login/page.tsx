@@ -6,7 +6,7 @@ import { ArrowRight, Mail, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { buttonClass, FormError, PageLoader, Spinner } from "@/components/ui";
-import { friendlyAuthMessage, sanitizeNextPath } from "@/lib/auth";
+import { friendlyAuthMessage, NEXT_PATH_COOKIE, sanitizeNextPath } from "@/lib/auth";
 import { CONFIG_ERROR_MESSAGE, getGroupLabel, readPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { allowedEmailSchema } from "@/lib/validation";
@@ -21,6 +21,7 @@ function LoginView() {
   const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
     setAuthError(initialError);
@@ -37,19 +38,53 @@ function LoginView() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!env.configured) {
+      return;
+    }
+    let active = true;
+    const baseUrl = env.url.replace(/\/+$/, "");
+    async function checkGoogleProvider() {
+      try {
+        const response = await fetch(`${baseUrl}/auth/v1/settings`, {
+          headers: { apikey: env.anonKey }
+        });
+        if (!response.ok) {
+          return;
+        }
+        const settings = (await response.json()) as { external?: { google?: unknown } };
+        if (active && typeof settings.external?.google === "boolean") {
+          setGoogleEnabled(settings.external.google);
+        }
+      } catch (error) {
+        void error;
+      }
+    }
+    void checkGoogleProvider();
+    return () => {
+      active = false;
+    };
+  }, [env.anonKey, env.configured, env.url]);
+
   const configError = env.configured ? null : CONFIG_ERROR_MESSAGE;
   const visibleError = authError ?? configError;
 
+  function rememberNextPath(target: string) {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${NEXT_PATH_COOKIE}=${encodeURIComponent(target)}; Path=/; Max-Age=600; SameSite=Lax${secure}`;
+  }
+
   async function handleGoogle() {
-    if (!env.configured) {
+    if (!env.configured || googleEnabled === false) {
       return;
     }
     setBusy("google");
     setAuthError(null);
     setSentTo(null);
+    rememberNextPath(next);
     try {
       const supabase = getSupabaseBrowserClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      const redirectTo = `${window.location.origin}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -79,9 +114,10 @@ function LoginView() {
       return;
     }
     setBusy("email");
+    rememberNextPath(next);
     try {
       const supabase = getSupabaseBrowserClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      const redirectTo = `${window.location.origin}/auth/callback`;
       const { error } = await supabase.auth.signInWithOtp({
         email: parsed.data,
         options: {
@@ -179,11 +215,18 @@ function LoginView() {
             type="button"
             className={buttonClass("primary", "md", "mt-6 w-full")}
             onClick={() => void handleGoogle()}
-            disabled={!env.configured || busy !== null}
+            disabled={!env.configured || busy !== null || googleEnabled === false}
+            title={googleEnabled === false ? "Google sign-in is not enabled in Supabase yet." : undefined}
           >
             {busy === "google" ? <Spinner /> : <ArrowRight size={17} aria-hidden="true" />}
             Continue with Google
           </button>
+          {googleEnabled === false ? (
+            <div className="tone-warn mt-3 rounded-lg border px-3 py-2.5 text-sm leading-5" role="status">
+              Google sign-in is not enabled in Supabase yet. Enable Authentication → Providers → Google, or use the
+              magic link below.
+            </div>
+          ) : null}
 
           <div className="my-6 flex items-center gap-3">
             <span className="hairline flex-1" />
