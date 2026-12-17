@@ -4,6 +4,7 @@ export type ComponentKind = "lecture" | "seminar" | "lab" | "sport" | "other";
 export type ExceptionType = "room_change" | "moved" | "cancelled" | "makeup";
 export type AttendanceStatus = "present" | "absent" | "no_sheet" | "manual";
 export type AttendanceSource = "regular" | "guest_group" | "makeup" | "manual_adjust";
+export type ExamType = "partial" | "sesiune" | "verificare" | "activitate";
 export type ResourceTag = "Moodle" | "Drive" | "WhatsApp" | "Discord" | "Slides" | "Other";
 export type ChangeEntityType =
   | "subjects"
@@ -40,6 +41,8 @@ export type SemesterRow = {
   name: string;
   start_date: string;
   end_date: string;
+  exam_session_start: string | null;
+  exam_session_end: string | null;
   first_week_parity: WeekParity;
   is_active: boolean;
   created_at: string;
@@ -50,6 +53,8 @@ export type SemesterInsert = {
   name: string;
   start_date: string;
   end_date: string;
+  exam_session_start?: string | null;
+  exam_session_end?: string | null;
   first_week_parity?: WeekParity;
   is_active?: boolean;
   created_at?: string;
@@ -129,6 +134,9 @@ export type SubjectRow = {
   exam_at: string | null;
   exam_room_id: string | null;
   exam_notes: string | null;
+  ects_credits: number | null;
+  bursa_enabled: boolean;
+  bursa_target: number;
   color: string;
   deleted_at: string | null;
   created_by: string | null;
@@ -149,6 +157,9 @@ export type SubjectInsert = {
   exam_at?: string | null;
   exam_room_id?: string | null;
   exam_notes?: string | null;
+  ects_credits?: number | null;
+  bursa_enabled?: boolean;
+  bursa_target?: number;
   color?: string;
   deleted_at?: string | null;
   created_by?: string | null;
@@ -158,6 +169,42 @@ export type SubjectInsert = {
 };
 
 export type SubjectUpdate = Partial<SubjectInsert>;
+
+export type ExamRow = {
+  id: string;
+  subject_id: string;
+  exam_type: ExamType;
+  weight: number | null;
+  min_grade: number | null;
+  obtained_grade: number | null;
+  exam_at: string;
+  room_id: string | null;
+  notes: string | null;
+  deleted_at: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExamInsert = {
+  id?: string;
+  subject_id: string;
+  exam_type?: ExamType;
+  weight?: number | null;
+  min_grade?: number | null;
+  obtained_grade?: number | null;
+  exam_at: string;
+  room_id?: string | null;
+  notes?: string | null;
+  deleted_at?: string | null;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ExamUpdate = Partial<ExamInsert>;
 
 export type SubjectComponentRow = {
   id: string;
@@ -380,6 +427,7 @@ export type Database = {
       profiles: TableDefinition<ProfileRow, ProfileInsert, ProfileUpdate>;
       rooms: TableDefinition<RoomRow, RoomInsert, Partial<RoomInsert>>;
       subjects: TableDefinition<SubjectRow, SubjectInsert, SubjectUpdate>;
+      exams: TableDefinition<ExamRow, ExamInsert, ExamUpdate>;
       subject_components: TableDefinition<SubjectComponentRow, SubjectComponentInsert, SubjectComponentUpdate>;
       schedule_slots: TableDefinition<ScheduleSlotRow, ScheduleSlotInsert, ScheduleSlotUpdate>;
       schedule_exceptions: TableDefinition<ScheduleExceptionRow, ScheduleExceptionInsert, ScheduleExceptionUpdate>;

@@ -44,9 +44,12 @@ Open `http://localhost:3000`. The login screen is available before the Supabase 
 ```text
 supabase/migrations/0001_init.sql
 supabase/migrations/0002_grant_api_roles.sql
+supabase/migrations/0003_v2_semester_exams_arcade.sql
 ```
 
 `0002_grant_api_roles.sql` is required. Without it the browser and the reminder endpoint receive `permission denied` errors from PostgREST even though the tables and RLS policies exist. If `0001_init.sql` was already applied, run `0002_grant_api_roles.sql` on its own.
+
+`0003_v2_semester_exams_arcade.sql` adds the exam session window, ECTS/bursă fields, and the `exams` table, then moves legacy subject exam dates into it. It is safe to rerun.
 
 3. Seed the first allowlist entries from the SQL editor before anyone tries to sign in:
 
@@ -64,7 +67,7 @@ https://ase.apocrypha.ro/auth/callback
 http://localhost:3000/auth/callback
 ```
 
-The app always uses `/auth/callback` as the redirect target and keeps the post-login path in a short-lived cookie, so no wildcard is required. Localhost works for Google OAuth once that callback URL is on the allow list.
+The app always uses `/auth/callback` as the redirect target and keeps the post-login path and browser origin in short-lived cookies, so no wildcard is required. Localhost works for Google OAuth once that callback URL is on the allow list. Without the localhost entry, Supabase falls back to the Site URL and the local session cannot finish.
 
 5. Enable the Google provider. In Google Cloud, add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI; adding `http://localhost:3000` and `https://ase.apocrypha.ro` as authorized JavaScript origins is optional but useful. The login button requests the `stud.ase.ro` hosted-domain hint.
 6. Configure custom SMTP if the magic-link fallback will be used in production.
@@ -77,6 +80,7 @@ The app always uses `/auth/callback` as the redirect target and keeps the post-l
 - **`Unsupported provider: provider is not enabled`** — Google is disabled in Supabase Auth. Enable it under Authentication → Providers → Google. The login page checks this and shows a setup notice instead of sending the browser to the raw Supabase error.
 - **`permission denied for table ...`** — apply `supabase/migrations/0002_grant_api_roles.sql`.
 - **Google sign-in returns to the wrong page** — confirm the Supabase Site URL and both `/auth/callback` redirect URLs above, and that the Google Cloud redirect URI points at the Supabase project, not at the app domain.
+- **Post-login redirect to `http://0.0.0.0:3000`** — `0.0.0.0` is a bind address, not a site URL. Open the local app at `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the Supabase Redirect URLs. The callback now returns to the browser origin captured at login, so it also works behind a reverse proxy whose internal origin is `0.0.0.0:3000`. For local tests, make sure the localhost callback is allow-listed.
 
 ## Routes
 

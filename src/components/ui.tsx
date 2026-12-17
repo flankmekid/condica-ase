@@ -23,7 +23,8 @@ export function PageHeader({
   title,
   description,
   meta,
-  actions
+  actions,
+  compact = false
 }: {
   index: string;
   label: string;
@@ -31,19 +32,30 @@ export function PageHeader({
   description?: string;
   meta?: ReactNode;
   actions?: ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <header className="mb-7">
+    <header className={compact ? "mb-3 sm:mb-4" : "mb-7"}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="section-heading">
             <span className="index">{index}</span>
             <span>{label}</span>
           </div>
-          <h1 className="mt-2 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-[2.6rem]">
+          <h1
+            className={
+              compact
+                ? "mt-1.5 text-balance text-2xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-3xl"
+                : "mt-2 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-[2.6rem]"
+            }
+          >
             {title}
           </h1>
-          {description ? <p className="mt-3 max-w-2xl text-sm leading-6 text-text-muted">{description}</p> : null}
+          {description ? (
+            <p className={compact ? "mt-2 hidden max-w-2xl text-sm leading-6 text-text-muted sm:block" : "mt-3 max-w-2xl text-sm leading-6 text-text-muted"}>
+              {description}
+            </p>
+          ) : null}
         </div>
         {meta || actions ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">

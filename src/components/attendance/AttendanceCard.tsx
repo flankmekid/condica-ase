@@ -10,15 +10,13 @@ import {
   Trash2
 } from "lucide-react";
 import { buttonClass, cn, Spinner } from "@/components/ui";
-import type { AttendanceSummary } from "@/lib/attendance";
+import { RANK_LABEL, type AttendanceSummary } from "@/lib/attendance";
 import {
   ATTENDANCE_SOURCE_LABEL,
   ATTENDANCE_STATUS_CLASS,
   ATTENDANCE_STATUS_LABEL,
   COMPONENT_KIND_LABEL,
-  PANIC_STATUS_BAR,
-  PANIC_STATUS_CLASS,
-  PANIC_STATUS_WORD,
+  RANK_PILL_CLASS,
   componentDisplayName
 } from "@/lib/labels";
 import { formatDateMedium } from "@/lib/time";
@@ -73,9 +71,23 @@ export function AttendanceCard({
             <p className="mt-1.5 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
           ) : null}
         </div>
-        <span className={cn("tag tag-wrap shrink-0", PANIC_STATUS_CLASS[summary.status])}>
-          {PANIC_STATUS_WORD[summary.status]} / {summary.label}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <span
+            className={cn(
+              "tag tag-square tabular-nums",
+              summary.streak > 0 ? "streak-pill" : "tone-muted"
+            )}
+            title="Current consecutive signed streak"
+          >
+            {summary.streak}x
+          </span>
+          <span
+            className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}
+            title={RANK_LABEL[summary.rank]}
+          >
+            {summary.rank} · {summary.label}
+          </span>
+        </div>
       </div>
 
       <div className="mt-5 flex items-end justify-between gap-4">
@@ -85,6 +97,9 @@ export function AttendanceCard({
             <span className="text-lg text-text-muted"> / {summary.requiredCount}</span>
           </p>
           <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">attended / required</p>
+          <p className="mt-1 font-mono text-[10px] leading-4 text-text-muted">
+            {summary.ratioPercent}% of {summary.counted} counted
+          </p>
         </div>
         <div className="text-right font-mono text-[10px] leading-5 text-text-muted">
           <p>{summary.remaining} sessions remaining</p>
@@ -93,20 +108,28 @@ export function AttendanceCard({
       </div>
 
       <div
-        className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+        className={cn(
+          "mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover",
+          summary.overdrive ? "ring-1 ring-accent/25" : ""
+        )}
         role="progressbar"
         aria-label={`${displayName} attendance progress`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={summary.percent}
+        aria-valuetext={`${summary.attended} of ${summary.requiredCount} required${summary.overdrive ? ", overdrive" : ""}`}
       >
         <div
-          className={cn("h-full rounded-full transition-[width] duration-300", PANIC_STATUS_BAR[summary.status])}
+          className={cn(
+            "progress-fill h-full rounded-full",
+            summary.overdrive ? "progress-overdrive" : "progress-safe"
+          )}
           style={{ width: `${summary.percent}%` }}
         />
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
+        {summary.overdrive ? <span className="tag tone-accent">overdrive</span> : null}
         {summary.bonusLabel ? <span className="tag tone-track">{summary.bonusLabel}</span> : null}
         {showBonusReached ? (
           <span className="tag tone-safe">bonus threshold {summary.bonusThreshold} reached</span>

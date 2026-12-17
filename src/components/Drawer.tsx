@@ -40,7 +40,10 @@ export function Drawer({
         tabIndex={-1}
         className="animate-sheet-in flex h-full w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface outline-none"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-5">
+        <div
+          className="flex items-start justify-between gap-4 border-b border-border px-5 py-5"
+          style={{ paddingTop: "calc(1.25rem + env(safe-area-inset-top))" }}
+        >
           <div className="min-w-0">
             {eyebrow ? <p className="eyebrow mb-1.5">{eyebrow}</p> : null}
             <h2 id={titleId} className="text-xl font-semibold leading-tight tracking-[-0.025em] text-text">
@@ -57,7 +60,12 @@ export function Drawer({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-5"
+          style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

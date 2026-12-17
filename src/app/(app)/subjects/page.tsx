@@ -39,7 +39,6 @@ import {
   type ScheduleContext
 } from "@/lib/queries";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { formatExamTimestamp } from "@/lib/time";
 import type {
   ComponentKind,
   ResourceLinkRow,
@@ -285,6 +284,7 @@ export default function SubjectsPage() {
           {context.subjects.map((subject) => {
             const subjectComponents = componentsBySubject.get(subject.id) ?? [];
             const subjectLinks = linksBySubject.get(subject.id) ?? [];
+            const subjectExamCount = context.exams.filter((exam) => exam.subject_id === subject.id).length;
             const professorEmail = subject.professor_email;
             return (
               <article
@@ -302,6 +302,17 @@ export default function SubjectsPage() {
                       ) : (
                         <span className="tag tone-muted">shared</span>
                       )}
+                      {subject.ects_credits !== null ? (
+                        <span className="tag tone-muted">{subject.ects_credits} ECTS</span>
+                      ) : null}
+                      {subject.bursa_enabled ? (
+                        <span className="tag tone-accent">bursă {Number(subject.bursa_target).toFixed(2)}</span>
+                      ) : null}
+                      {subjectExamCount > 0 ? (
+                        <span className="tag tone-muted">
+                          {subjectExamCount} {subjectExamCount === 1 ? "exam" : "exams"}
+                        </span>
+                      ) : null}
                     </div>
                     {subject.professor_name || professorEmail ? (
                       <p className="mt-2 text-sm leading-6 text-text-muted">
@@ -314,11 +325,6 @@ export default function SubjectsPage() {
                             </a>
                           </>
                         ) : null}
-                      </p>
-                    ) : null}
-                    {subject.exam_at ? (
-                      <p className="mt-1 font-mono text-[10px] leading-5 text-text-muted">
-                        exam / {formatExamTimestamp(subject.exam_at)}
                       </p>
                     ) : null}
                   </div>

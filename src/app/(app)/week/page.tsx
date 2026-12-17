@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  Eye,
   MapPin,
   Pencil,
   Plus,
@@ -30,13 +31,20 @@ import {
   PageLoader
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { computeDayCombo, type DayComboSummary } from "@/lib/attendance";
+import { formatExamTag } from "@/lib/exams";
 import {
   EXCEPTION_TYPE_CLASS,
   EXCEPTION_TYPE_LABEL,
   WEEKDAY_OPTIONS,
   componentDisplayName
 } from "@/lib/labels";
-import { getAuthenticatedUser, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
+import {
+  getAuthenticatedUser,
+  loadAttendanceLogs,
+  loadScheduleContext,
+  type ScheduleContext
+} from "@/lib/queries";
 import {
   resolveOccurrences,
   weekParityForDate,
@@ -48,9 +56,11 @@ import {
   type OverrideScope
 } from "@/lib/schedule-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isExamSessionMode } from "@/lib/semester";
 import { useNow } from "@/lib/useNow";
 import {
   addDays,
+  bucharestDateTimeParts,
   formatDateLong,
   formatWeekRange,
   formatWeekdayLong,
@@ -61,8 +71,12 @@ import {
   weekNumberInSemester
 } from "@/lib/time";
 import type {
+  AttendanceLogRow,
+  ExamRow,
+  RoomRow,
   ScheduleExceptionRow,
-  ScheduleSlotRow
+  ScheduleSlotRow,
+  SubjectRow
 } from "@/types/db";
 import { softDeleteUpdateSchema } from "@/lib/validation";
 
@@ -83,8 +97,18 @@ type MakeupModalState = {
   defaultDate: string;
 };
 
+type WeekExamEntry = {
+  exam: ExamRow;
+  subject: SubjectRow;
+  room: RoomRow | null;
+  date: string;
+  time: string;
+  timestamp: number;
+};
+
 export default function WeekPage() {
   const [context, setContext] = useState<ScheduleContext | null>(null);
+  const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,8 +136,12 @@ export default function WeekPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const schedule = await loadScheduleContext(supabase, user.id);
+      const [schedule, attendanceLogs] = await Promise.all([
+        loadScheduleContext(supabase, user.id),
+        loadAttendanceLogs(supabase, user.id)
+      ]);
       setContext(schedule);
+      setLogs(attendanceLogs);
       setUserId(user.id);
     } catch (loadError) {
       setError(getErrorMessage(loadError));
@@ -131,6 +159,10 @@ export default function WeekPage() {
   const today = now ? todayInBucharest(now) : "";
   const weekStart = today ? addDays(mondayOf(today), weekOffset * 7) : "";
   const weekEnd = weekStart ? addDays(weekStart, 6) : "";
+  const weekDates = useMemo(
+    () => (weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : []),
+    [weekStart]
+  );
 
   const occurrences = useMemo(() => {
     if (!context?.semester || !userId || !weekStart || !weekEnd) {
@@ -149,6 +181,57 @@ export default function WeekPage() {
       userId
     });
   }, [context, userId, weekStart, weekEnd]);
+
+  const examsByDate = useMemo(() => {
+    const map = new Map<string, WeekExamEntry[]>();
+    if (!context || !weekStart || !weekEnd) {
+      return map;
+    }
+    const subjectById = new Map(context.subjects.map((subject) => [subject.id, subject]));
+    const roomById = new Map(context.rooms.map((room) => [room.id, room]));
+    for (const exam of context.exams) {
+      const parts = bucharestDateTimeParts(exam.exam_at);
+      if (parts.date < weekStart || parts.date > weekEnd) {
+        continue;
+      }
+      const subject = subjectById.get(exam.subject_id);
+      if (!subject) {
+        continue;
+      }
+      const entry: WeekExamEntry = {
+        exam,
+        subject,
+        room: exam.room_id ? roomById.get(exam.room_id) ?? null : null,
+        date: parts.date,
+        time: parts.time || "00:00",
+        timestamp: new Date(exam.exam_at).getTime()
+      };
+      const list = map.get(parts.date);
+      if (list) {
+        list.push(entry);
+      } else {
+        map.set(parts.date, [entry]);
+      }
+    }
+    for (const list of map.values()) {
+      list.sort((left, right) => left.timestamp - right.timestamp);
+    }
+    return map;
+  }, [context, weekStart, weekEnd]);
+
+  const dayCombos = useMemo(() => {
+    const map = new Map<string, DayComboSummary>();
+    for (const date of weekDates) {
+      map.set(
+        date,
+        computeDayCombo(
+          occurrences.filter((occurrence) => occurrence.date === date),
+          logs
+        )
+      );
+    }
+    return map;
+  }, [weekDates, occurrences, logs]);
 
   if (loading || !now) {
     return <PageLoader />;
@@ -190,7 +273,6 @@ export default function WeekPage() {
   }
 
   const semester = context.semester;
-  const weekDates = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const activeSelectedDay =
     selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
       ? selectedDay
@@ -199,6 +281,8 @@ export default function WeekPage() {
         : weekStart;
   const weekNumber = weekNumberInSemester(semester.start_date, weekStart);
   const parity = weekParityForDate(semester, weekStart);
+  const examSessionActive = isExamSessionMode(semester, activeSelectedDay);
+  const activeDayFc = dayCombos.get(activeSelectedDay)?.dayFc ?? false;
   const weekTitle =
     weekStart > semester.end_date
       ? "After the semester"
@@ -206,7 +290,6 @@ export default function WeekPage() {
         ? "Before the semester"
         : `Week ${Math.max(1, weekNumber)}`;
   const displayedOccurrences = showCancelled ? occurrences : occurrences.filter((occurrence) => !occurrence.isCancelled);
-  const hiddenCancelled = occurrences.length - displayedOccurrences.length;
   const canMutate = online && Boolean(userId);
   const hasComponents = context.components.length > 0;
   const occurrencesByDate = new Map<string, EffectiveOccurrence[]>();
@@ -379,6 +462,46 @@ export default function WeekPage() {
     );
   }
 
+  function renderExamLink(entry: WeekExamEntry) {
+    return (
+      <Link
+        key={`exam:${entry.exam.id}`}
+        href="/exams"
+        className="block w-full rounded-md border border-border bg-bg p-2.5 text-left transition-colors hover:bg-surface-hover"
+        style={{ borderLeftColor: "var(--accent)", borderLeftWidth: 3 }}
+        aria-label={`${entry.subject.name} exam, ${entry.time}, ${formatExamTag(entry.exam)}`}
+      >
+        <p className="font-mono text-[10px] leading-4 tabular-nums text-text-muted">{entry.time}</p>
+        <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{entry.subject.name}</p>
+        <p className="mt-1 truncate font-mono text-[10px] leading-4 text-text-muted">
+          {entry.room?.code || "room TBD"} / exam
+        </p>
+        <span className="tag tag-square tone-accent mt-2">{formatExamTag(entry.exam)}</span>
+      </Link>
+    );
+  }
+
+  function renderDayItems(date: string): ReactNode[] {
+    const items: Array<{ key: string; time: string; node: ReactNode }> = [
+      ...(occurrencesByDate.get(date) ?? []).map((occurrence) => ({
+        key: occurrence.key,
+        time: occurrence.startTime,
+        node: renderOccurrenceButton(occurrence)
+      })),
+      ...(examsByDate.get(date) ?? []).map((entry) => ({
+        key: `exam:${entry.exam.id}`,
+        time: entry.time,
+        node: renderExamLink(entry)
+      }))
+    ];
+    return items
+      .sort((left, right) => {
+        const timeDifference = left.time.localeCompare(right.time);
+        return timeDifference !== 0 ? timeDifference : left.key.localeCompare(right.key);
+      })
+      .map((item) => item.node);
+  }
+
   const selected = selectedOccurrence;
   const selectedException = selected?.exceptionId
     ? context.exceptions.find((exception) => exception.id === selected.exceptionId) ?? null
@@ -400,6 +523,8 @@ export default function WeekPage() {
   const selectedBreak = selected
     ? context.breaks.find((item) => selected.date >= item.start_date && selected.date <= item.end_date) ?? null
     : null;
+  const activeDayOccurrences = occurrencesByDate.get(activeSelectedDay) ?? [];
+  const activeDayExams = examsByDate.get(activeSelectedDay) ?? [];
 
   return (
     <>
@@ -408,42 +533,25 @@ export default function WeekPage() {
         label="week"
         title={weekTitle}
         description={`${formatWeekRange(weekStart, weekEnd)} · ${semester.name}`}
+        compact
         meta={
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="tag tone-accent">{parity} week</span>
-            {weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+            {examSessionActive ? (
+              <span className="tag tone-accent">exam session / sesiune</span>
+            ) : (
+              <>
+                <span className="tag tone-accent">{parity} week</span>
+                {weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+              </>
+            )}
           </div>
-        }
-        actions={
-          <>
-            <button
-              type="button"
-              className={buttonClass("secondary")}
-              onClick={openNewMakeup}
-              disabled={!canMutate || !hasComponents}
-              title={!hasComponents ? "Add a subject component first." : undefined}
-            >
-              <CalendarPlus size={16} aria-hidden="true" />
-              Add make-up
-            </button>
-            <button
-              type="button"
-              className={buttonClass("primary")}
-              onClick={() => openSlotEditor(null)}
-              disabled={!canMutate || !hasComponents}
-              title={!hasComponents ? "Add a subject component first." : undefined}
-            >
-              <Plus size={16} aria-hidden="true" />
-              Add recurring slot
-            </button>
-          </>
         }
       />
 
-      {!online ? <p className="hint mb-4">Offline. Timetable edits are locked until the connection returns.</p> : null}
+      {!online ? <p className="hint mb-3">Offline. Timetable edits are locked until the connection returns.</p> : null}
 
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1.5">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             className={buttonClass("secondary", "sm", "btn-icon")}
@@ -469,20 +577,43 @@ export default function WeekPage() {
             <ChevronRight size={17} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {hiddenCancelled > 0 ? (
-            <span className="meta">
-              {hiddenCancelled} cancelled {hiddenCancelled === 1 ? "session" : "sessions"} hidden
-            </span>
-          ) : null}
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-text-secondary">
-            <input
-              type="checkbox"
-              checked={showCancelled}
-              onChange={(event) => setShowCancelled(event.target.checked)}
-            />
-            Show cancelled
-          </label>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className={cn(
+              buttonClass("secondary", "sm"),
+              showCancelled ? "border-accent bg-accent-soft text-text" : "text-text-muted"
+            )}
+            onClick={() => setShowCancelled((current) => !current)}
+            aria-pressed={showCancelled}
+            aria-label="Show cancelled sessions"
+            title="Show cancelled sessions"
+          >
+            <Eye size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Show cancelled</span>
+          </button>
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm")}
+            onClick={openNewMakeup}
+            disabled={!canMutate || !hasComponents}
+            title={!hasComponents ? "Add a subject component first." : "Add make-up"}
+            aria-label="Add make-up"
+          >
+            <CalendarPlus size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Add make-up</span>
+          </button>
+          <button
+            type="button"
+            className={buttonClass("primary", "sm")}
+            onClick={() => openSlotEditor(null)}
+            disabled={!canMutate || !hasComponents}
+            title={!hasComponents ? "Add a subject component first." : "Add recurring slot"}
+            aria-label="Add recurring slot"
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span className="hidden md:inline">Add recurring slot</span>
+          </button>
         </div>
       </div>
 
@@ -504,6 +635,8 @@ export default function WeekPage() {
         {weekDates.map((date) => {
           const dayBreak = context.breaks.find((item) => date >= item.start_date && date <= item.end_date) ?? null;
           const dayOccurrences = occurrencesByDate.get(date) ?? [];
+          const dayExams = examsByDate.get(date) ?? [];
+          const isDayFc = dayCombos.get(date)?.dayFc ?? false;
           const isToday = date === today;
           return (
             <section
@@ -522,6 +655,9 @@ export default function WeekPage() {
                   <span className="font-mono text-sm font-medium leading-none tabular-nums text-text">
                     {date.slice(8, 10)}
                   </span>
+                  {isDayFc ? (
+                    <span className="day-fc-mark h-1.5 w-1.5 rounded-full" title="Day FC" aria-hidden="true" />
+                  ) : null}
                 </div>
                 {isToday ? <span className="tag tone-accent">today</span> : null}
               </div>
@@ -531,12 +667,12 @@ export default function WeekPage() {
                 </p>
               ) : null}
               <div className="flex flex-1 flex-col gap-2 p-2">
-                {dayOccurrences.length === 0 ? (
+                {dayOccurrences.length === 0 && dayExams.length === 0 ? (
                   <p className="rounded-md border border-dashed border-border px-2 py-3 text-center font-mono text-[10px] leading-4 text-text-muted">
                     {dayBreak ? "regular slots paused" : "no sessions"}
                   </p>
                 ) : (
-                  dayOccurrences.map((occurrence) => renderOccurrenceButton(occurrence))
+                  renderDayItems(date)
                 )}
               </div>
             </section>
@@ -549,6 +685,7 @@ export default function WeekPage() {
           {weekDates.map((date) => {
             const isSelected = date === activeSelectedDay;
             const isToday = date === today;
+            const isDayFc = dayCombos.get(date)?.dayFc ?? false;
             return (
               <button
                 key={date}
@@ -557,7 +694,7 @@ export default function WeekPage() {
                 aria-pressed={isSelected}
                 aria-label={formatDateLong(date)}
                 className={cn(
-                  "min-h-14 rounded-md border px-1 py-2 text-center transition-colors",
+                  "relative min-h-14 rounded-md border px-1 py-2 text-center transition-colors",
                   isSelected
                     ? "border-accent bg-accent-soft text-text"
                     : "border-border bg-surface text-text-muted hover:bg-surface-hover"
@@ -572,6 +709,13 @@ export default function WeekPage() {
                 >
                   {date.slice(8, 10)}
                 </span>
+                {isDayFc ? (
+                  <span
+                    className="day-fc-mark absolute bottom-1 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded-full"
+                    title="Day FC"
+                    aria-hidden="true"
+                  />
+                ) : null}
               </button>
             );
           })}
@@ -583,7 +727,10 @@ export default function WeekPage() {
               <p className="eyebrow">{formatWeekdayLong(activeSelectedDay)}</p>
               <p className="mt-1 text-sm font-medium leading-5 text-text">{formatDateLong(activeSelectedDay)}</p>
             </div>
-            {activeSelectedDay === today ? <span className="tag tone-accent">today</span> : null}
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {activeDayFc ? <span className="tag rank-fc">DAY FC</span> : null}
+              {activeSelectedDay === today ? <span className="tag tone-accent">today</span> : null}
+            </div>
           </div>
           {(() => {
             const dayBreak =
@@ -597,12 +744,12 @@ export default function WeekPage() {
             ) : null;
           })()}
           <div className="space-y-2 p-3">
-            {(occurrencesByDate.get(activeSelectedDay) ?? []).length === 0 ? (
+            {activeDayOccurrences.length === 0 && activeDayExams.length === 0 ? (
               <p className="rounded-md border border-dashed border-border px-3 py-5 text-center font-mono text-[10px] leading-5 text-text-muted">
                 no sessions on this day
               </p>
             ) : (
-              (occurrencesByDate.get(activeSelectedDay) ?? []).map((occurrence) => renderOccurrenceButton(occurrence))
+              renderDayItems(activeSelectedDay)
             )}
           </div>
         </section>

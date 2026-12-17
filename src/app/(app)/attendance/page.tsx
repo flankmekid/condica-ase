@@ -11,7 +11,11 @@ import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, EmptyState, PageHeader, PageLoader } from "@/components/ui";
-import { computeAttendance, type AttendanceSummary } from "@/lib/attendance";
+import {
+  computeAttendance,
+  summarizeGlobalAttendance,
+  type AttendanceSummary
+} from "@/lib/attendance";
 import { deleteAttendanceLog, saveManualAdjustment } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
 import { ATTENDANCE_STATUS_LABEL, componentDisplayName } from "@/lib/labels";
@@ -137,7 +141,13 @@ export default function AttendancePage() {
       return map;
     }
     for (const component of context.components) {
-      map.set(component.id, computeAttendance({ component, occurrences, logs, now }));
+      const subjectComponentIds = context.components
+        .filter((item) => item.subject_id === component.subject_id)
+        .map((item) => item.id);
+      map.set(
+        component.id,
+        computeAttendance({ component, occurrences, logs, now, subjectComponentIds })
+      );
     }
     return map;
   }, [context, occurrences, logs, now]);
@@ -279,6 +289,12 @@ export default function AttendancePage() {
   }
 
   const componentCount = grouped.reduce((total, group) => total + group.components.length, 0);
+  const globalStats = summarizeGlobalAttendance(
+    context.components.flatMap((component) => {
+      const summary = summaries.get(component.id);
+      return summary ? [{ subjectId: component.subject_id, summary }] : [];
+    })
+  );
   const deleteComponent = deleteTarget
     ? context.components.find((component) => component.id === deleteTarget.component_id) ?? null
     : null;
@@ -292,11 +308,29 @@ export default function AttendancePage() {
         index="03"
         label="attendance"
         title="Attendance"
-        description="A private ledger for the whole semester: what you have, what remains, and how many skips the calendar can still absorb."
+        description="A private ledger for the whole semester: what you have, what remains, your ranks, streaks, and how many skips the calendar can still absorb."
         meta={
-          <span className="tag tone-muted">
-            {componentCount} {componentCount === 1 ? "component" : "components"}
-          </span>
+          <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
+            <span className="tag tone-muted">
+              {componentCount} {componentCount === 1 ? "component" : "components"}
+            </span>
+            <div className="grid w-full grid-cols-3 divide-x divide-border overflow-hidden rounded-md border border-border bg-surface font-mono sm:w-[318px]">
+              <div className="px-3 py-2">
+                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">overall rank</p>
+                <p className="text-sm font-semibold leading-5 text-accent-ink">{globalStats.rank}</p>
+              </div>
+              <div className="px-3 py-2">
+                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">fc subjects</p>
+                <p className="text-sm font-semibold leading-5 tabular-nums text-text">{globalStats.fcCount}</p>
+              </div>
+              <div className="px-3 py-2">
+                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">best streak</p>
+                <p className="text-sm font-semibold leading-5 tabular-nums text-text">
+                  {globalStats.bestStreak > 0 ? `${globalStats.bestStreak}x` : "—"}
+                </p>
+              </div>
+            </div>
+          </div>
         }
       />
 

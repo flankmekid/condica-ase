@@ -239,7 +239,15 @@ export async function GET(request: NextRequest) {
       if (seen.has(key) || loggedSessions.has(key) || dispatched.has(component.id)) {
         continue;
       }
-      const summary = computeAttendance({ component, occurrences, logs, now });
+      const summary = computeAttendance({
+        component,
+        occurrences,
+        logs,
+        now,
+        subjectComponentIds: components
+          .filter((item) => item.subject_id === component.subject_id)
+          .map((item) => item.id)
+      });
       seen.add(key);
       due.push({
         component_id: component.id,

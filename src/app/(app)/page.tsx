@@ -24,12 +24,14 @@ import {
   PageLoader,
   Spinner
 } from "@/components/ui";
-import { isSessionStatus } from "@/lib/attendance";
+import { computeDayCombo, latestSessionLogsByComponent } from "@/lib/attendance";
 import { saveSessionLog } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
+import { formatExamTag } from "@/lib/exams";
 import { ATTENDANCE_STATUS_LABEL, EXCEPTION_TYPE_CLASS, EXCEPTION_TYPE_LABEL } from "@/lib/labels";
 import { getAuthenticatedUser, loadAttendanceLogs, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
 import { resolveOccurrences, weekParityForDate, type EffectiveOccurrence } from "@/lib/schedule";
+import { isExamSessionMode } from "@/lib/semester";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useNow } from "@/lib/useNow";
 import {
@@ -43,7 +45,7 @@ import {
   todayInBucharest,
   weekNumberInSemester
 } from "@/lib/time";
-import type { AttendanceLogRow } from "@/types/db";
+import type { AttendanceLogRow, ExamRow, RoomRow, SubjectRow } from "@/types/db";
 import { semesterFormSchema } from "@/lib/validation";
 
 const QUICK_LOGS: Array<{
@@ -61,6 +63,8 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(start);
   const [endDate, setEndDate] = useState(addDays(start, 120));
+  const [examSessionStart, setExamSessionStart] = useState("");
+  const [examSessionEnd, setExamSessionEnd] = useState("");
   const [parity, setParity] = useState<"odd" | "even">("odd");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -74,6 +78,8 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
       name,
       start_date: startDate,
       end_date: endDate,
+      exam_session_start: examSessionStart,
+      exam_session_end: examSessionEnd,
       first_week_parity: parity,
       is_active: true
     });
@@ -154,6 +160,32 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
           />
         </div>
         <div>
+          <label htmlFor="first-semester-exam-start" className="label">
+            exam session starts
+          </label>
+          <input
+            id="first-semester-exam-start"
+            type="date"
+            className="input"
+            value={examSessionStart}
+            onChange={(event) => setExamSessionStart(event.target.value)}
+            disabled={busy}
+          />
+        </div>
+        <div>
+          <label htmlFor="first-semester-exam-end" className="label">
+            exam session ends
+          </label>
+          <input
+            id="first-semester-exam-end"
+            type="date"
+            className="input"
+            value={examSessionEnd}
+            onChange={(event) => setExamSessionEnd(event.target.value)}
+            disabled={busy}
+          />
+        </div>
+        <div>
           <label htmlFor="first-semester-parity" className="label">
             first week is
           </label>
@@ -194,6 +226,7 @@ function OccurrenceCard({
   existingLog,
   savingKey,
   online,
+  juice,
   onQuickLog
 }: {
   occurrence: EffectiveOccurrence;
@@ -201,6 +234,7 @@ function OccurrenceCard({
   existingLog: AttendanceLogRow | null;
   savingKey: string | null;
   online: boolean;
+  juice: { label: string; nonce: number } | null;
   onQuickLog: (occurrence: EffectiveOccurrence, status: "present" | "absent" | "no_sheet", existing: AttendanceLogRow | null) => void;
 }) {
   const currentStatus = existingLog?.status ?? null;
@@ -211,11 +245,19 @@ function OccurrenceCard({
   return (
     <article
       className={cn(
-        "panel overflow-hidden p-4 sm:p-5",
+        "panel relative overflow-hidden p-4 sm:p-5",
         occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
       )}
       style={occurrence.isCancelled ? undefined : { borderLeftColor: occurrence.subjectColor, borderLeftWidth: 3 }}
     >
+      {juice ? (
+        <>
+          <span key={`${juice.nonce}-glow`} className="checkin-glow" aria-hidden="true" />
+          <span key={`${juice.nonce}-pop`} className="checkin-pop" aria-hidden="true">
+            {juice.label}
+          </span>
+        </>
+      ) : null}
       <div className="flex gap-4">
         <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[66px]">
           <p className="text-[15px] font-medium leading-none text-text">{occurrence.startTime}</p>
@@ -306,6 +348,69 @@ function OccurrenceCard({
   );
 }
 
+type TodayExamEntry = {
+  exam: ExamRow;
+  subject: SubjectRow;
+  room: RoomRow | null;
+  date: string;
+  time: string;
+  timestamp: number;
+};
+
+type TodayAgendaItem =
+  | { kind: "class"; key: string; time: string; occurrence: EffectiveOccurrence }
+  | { kind: "exam"; key: string; time: string; entry: TodayExamEntry };
+
+function TodayExamCard({ entry }: { entry: TodayExamEntry }) {
+  return (
+    <article
+      className="panel relative overflow-hidden p-4 sm:p-5"
+      style={{ borderLeftColor: "var(--accent)", borderLeftWidth: 3 }}
+    >
+      <div className="flex gap-4">
+        <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+          <p className="text-[15px] font-medium leading-none text-text">{entry.time}</p>
+          <p className="mt-2 text-[11px] leading-none text-text-muted">exam</p>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
+                  {entry.subject.name}
+                </h2>
+                <span className="tag tag-square tone-accent">{formatExamTag(entry.exam)}</span>
+              </div>
+              <p className="mt-2 font-mono text-[11px] leading-5 text-text-muted">
+                scheduled exam · {entry.time}
+              </p>
+            </div>
+            <span className="tag tone-muted">
+              <MapPin size={11} aria-hidden="true" />
+              {entry.room?.code || "room TBD"}
+            </span>
+          </div>
+          {entry.exam.notes ? (
+            <p className="mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
+              {entry.exam.notes}
+            </p>
+          ) : null}
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span className="meta">counted separately from attendance</span>
+            <Link
+              href="/exams"
+              className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-text-secondary hover:text-text"
+            >
+              Open exams
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function TodayPage() {
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
@@ -313,6 +418,7 @@ export default function TodayPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [juice, setJuice] = useState<{ key: string; label: string; nonce: number } | null>(null);
   const now = useNow();
   const online = useOnline();
   const { notify } = useToast();
@@ -373,34 +479,86 @@ export default function TodayPage() {
   }, [context, userId, today]);
 
   const sessionLogByComponent = useMemo(() => {
-    const map = new Map<string, AttendanceLogRow>();
     if (!today) {
-      return map;
+      return new Map<string, AttendanceLogRow>();
     }
-    const ordered = logs
-      .filter((log) => log.session_date === today && isSessionStatus(log.status))
-      .slice()
-      .sort((left, right) => right.created_at.localeCompare(left.created_at));
-    for (const log of ordered) {
-      if (!map.has(log.component_id)) {
-        map.set(log.component_id, log);
-      }
-    }
-    return map;
+    return latestSessionLogsByComponent(logs, today);
   }, [logs, today]);
+
+  const dayCombo = useMemo(() => computeDayCombo(occurrences, logs), [occurrences, logs]);
+
+  const examsToday = useMemo<TodayExamEntry[]>(() => {
+    if (!context || !today) {
+      return [];
+    }
+    const subjectById = new Map(context.subjects.map((subject) => [subject.id, subject]));
+    const roomById = new Map(context.rooms.map((room) => [room.id, room]));
+    const entries: TodayExamEntry[] = [];
+    for (const exam of context.exams) {
+      const parts = bucharestDateTimeParts(exam.exam_at);
+      if (parts.date !== today) {
+        continue;
+      }
+      const subject = subjectById.get(exam.subject_id);
+      if (!subject) {
+        continue;
+      }
+      entries.push({
+        exam,
+        subject,
+        room: exam.room_id ? roomById.get(exam.room_id) ?? null : null,
+        date: parts.date,
+        time: parts.time || "--:--",
+        timestamp: new Date(exam.exam_at).getTime()
+      });
+    }
+    return entries.sort((left, right) => left.timestamp - right.timestamp);
+  }, [context, today]);
+
+  const agenda = useMemo<TodayAgendaItem[]>(() => {
+    const items: TodayAgendaItem[] = [
+      ...occurrences.map<TodayAgendaItem>((occurrence) => ({
+        kind: "class",
+        key: occurrence.key,
+        time: occurrence.startTime,
+        occurrence
+      })),
+      ...examsToday.map<TodayAgendaItem>((entry) => ({
+        kind: "exam",
+        key: `exam:${entry.exam.id}`,
+        time: entry.time,
+        entry
+      }))
+    ];
+    return items.sort((left, right) => {
+      const timeDifference = left.time.localeCompare(right.time);
+      if (timeDifference !== 0) {
+        return timeDifference;
+      }
+      if (left.kind !== right.kind) {
+        return left.kind === "class" ? -1 : 1;
+      }
+      return left.key.localeCompare(right.key);
+    });
+  }, [occurrences, examsToday]);
 
   const nextExam = useMemo(() => {
     if (!context || !context.semester || !today) {
       return null;
     }
-    const candidates = context.subjects
-      .filter((subject): subject is typeof subject & { exam_at: string } => Boolean(subject.exam_at))
-      .map((subject) => {
-        const date = bucharestDateTimeParts(subject.exam_at).date;
-        return { subject, date, timestamp: new Date(subject.exam_at).getTime() };
-      })
-      .filter((exam) => exam.date >= today)
-      .sort((left, right) => left.timestamp - right.timestamp);
+    const subjectById = new Map(context.subjects.map((subject) => [subject.id, subject]));
+    const candidates: Array<{ exam: ExamRow; subject: SubjectRow; date: string; timestamp: number }> = [];
+    for (const exam of context.exams) {
+      const subject = subjectById.get(exam.subject_id);
+      if (!subject) {
+        continue;
+      }
+      const date = bucharestDateTimeParts(exam.exam_at).date;
+      if (date >= today) {
+        candidates.push({ exam, subject, date, timestamp: new Date(exam.exam_at).getTime() });
+      }
+    }
+    candidates.sort((left, right) => left.timestamp - right.timestamp);
     const upcoming = candidates[0];
     if (!upcoming) {
       return null;
@@ -409,7 +567,7 @@ export default function TodayPage() {
     if (days < 0 || days > 30) {
       return null;
     }
-    const room = context.rooms.find((item) => item.id === upcoming.subject.exam_room_id) ?? null;
+    const room = context.rooms.find((item) => item.id === upcoming.exam.room_id) ?? null;
     return { ...upcoming, days, room };
   }, [context, today]);
 
@@ -420,6 +578,9 @@ export default function TodayPage() {
   ) {
     if (!userId || !online || !today) {
       return;
+    }
+    if (status === "present" && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(15);
     }
     setSavingKey(`${occurrence.key}:${status}`);
     try {
@@ -438,7 +599,16 @@ export default function TodayPage() {
         guestGroupCode: existing?.guest_group_code ?? null,
         note: existing?.note ?? null
       });
-      setLogs((current) => [saved, ...current.filter((log) => log.id !== saved.id)]);
+      const nextLogs = [saved, ...logs.filter((log) => log.id !== saved.id)];
+      setLogs(nextLogs);
+      if (status === "present") {
+        const combo = computeDayCombo(occurrences, nextLogs);
+        setJuice({
+          key: occurrence.key,
+          label: combo.current > 1 ? `${combo.current}x` : "+1",
+          nonce: Date.now()
+        });
+      }
       notify(`${occurrence.subjectName}: ${ATTENDANCE_STATUS_LABEL[status].toLowerCase()}.`);
     } catch (logError) {
       notify(getErrorMessage(logError), "error");
@@ -467,9 +637,7 @@ export default function TodayPage() {
   const todayDate = todayInBucharest(now);
   const todayParity = semester ? weekParityForDate(semester, todayDate) : null;
   const weekNumber = semester ? weekNumberInSemester(semester.start_date, todayDate) : null;
-  const loggedCount = occurrences.filter(
-    (occurrence) => !occurrence.isCancelled && sessionLogByComponent.has(occurrence.componentId)
-  ).length;
+  const examSessionActive = semester ? isExamSessionMode(semester, todayDate) : false;
 
   if (!semester || !userId) {
     return (
@@ -491,13 +659,25 @@ export default function TodayPage() {
         index="01"
         label="today"
         title={formatDateLong(todayDate)}
-        description={activeBreak ? `${semester.name} · ${activeBreak.label}` : semester.name}
+        description={
+          examSessionActive
+            ? `${semester.name} · exam session`
+            : activeBreak
+              ? `${semester.name} · ${activeBreak.label}`
+              : semester.name
+        }
         meta={
           <div className="flex flex-wrap items-center gap-1.5">
-            {todayParity ? <span className="tag tone-accent">{todayParity} week</span> : null}
-            {weekNumber !== null && weekNumber >= 1 ? (
-              <span className="tag tone-muted">week {weekNumber}</span>
-            ) : null}
+            {examSessionActive ? (
+              <span className="tag tone-accent">exam session / sesiune</span>
+            ) : (
+              <>
+                {todayParity ? <span className="tag tone-accent">{todayParity} week</span> : null}
+                {weekNumber !== null && weekNumber >= 1 ? (
+                  <span className="tag tone-muted">week {weekNumber}</span>
+                ) : null}
+              </>
+            )}
           </div>
         }
       />
@@ -506,18 +686,25 @@ export default function TodayPage() {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="section-heading">
-              <span className="index">sessions</span>
+              <span className="index">agenda</span>
               <span className="slash" aria-hidden="true">
                 /
               </span>
               <span>
                 {occurrences.length} {occurrences.length === 1 ? "class" : "classes"}
+                {examsToday.length > 0
+                  ? ` · ${examsToday.length} ${examsToday.length === 1 ? "exam" : "exams"}`
+                  : ""}
               </span>
             </h2>
-            <div className="flex items-center gap-3">
-              <span className="meta">
-                {loggedCount} of {occurrences.filter((occurrence) => !occurrence.isCancelled).length} logged
-              </span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {dayCombo.total > 0 ? (
+                <span className="meta">
+                  {dayCombo.logged}/{dayCombo.total} logged
+                  {dayCombo.current > 0 ? ` · ${dayCombo.current}x COMBO` : ""}
+                </span>
+              ) : null}
+              {dayCombo.dayFc ? <span className="tag rank-fc">DAY FC</span> : null}
               <Link
                 href="/week"
                 className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text"
@@ -528,14 +715,16 @@ export default function TodayPage() {
             </div>
           </div>
 
-          {occurrences.length === 0 ? (
+          {agenda.length === 0 ? (
             <EmptyState
               icon={CalendarCheck}
-              title="No sessions today."
+              title={examSessionActive ? "No classes or exams today." : "No sessions today."}
               description={
                 activeBreak
                   ? `Today is inside ${activeBreak.label}. Make-ups and moved classes still appear here when they land.`
-                  : "The timetable is clear. Check the week to see what is coming."
+                  : examSessionActive
+                    ? "Regular classes stop at the semester cutoff. Scheduled exams still appear here on their day."
+                    : "The timetable is clear. Check the week to see what is coming."
               }
             >
               <Link href="/week" className={buttonClass("secondary")}>
@@ -544,17 +733,24 @@ export default function TodayPage() {
             </EmptyState>
           ) : (
             <div className="space-y-3">
-              {occurrences.map((occurrence) => (
-                <OccurrenceCard
-                  key={occurrence.key}
-                  occurrence={occurrence}
-                  today={todayDate}
-                  existingLog={sessionLogByComponent.get(occurrence.componentId) ?? null}
-                  savingKey={savingKey}
-                  online={online}
-                  onQuickLog={(item, status, existing) => void handleQuickLog(item, status, existing)}
-                />
-              ))}
+              {agenda.map((item) =>
+                item.kind === "exam" ? (
+                  <TodayExamCard key={item.key} entry={item.entry} />
+                ) : (
+                  <OccurrenceCard
+                    key={item.key}
+                    occurrence={item.occurrence}
+                    today={todayDate}
+                    existingLog={sessionLogByComponent.get(item.occurrence.componentId) ?? null}
+                    savingKey={savingKey}
+                    online={online}
+                    juice={juice?.key === item.key ? { label: juice.label, nonce: juice.nonce } : null}
+                    onQuickLog={(occurrence, status, existing) =>
+                      void handleQuickLog(occurrence, status, existing)
+                    }
+                  />
+                )
+              )}
             </div>
           )}
         </div>
@@ -568,6 +764,7 @@ export default function TodayPage() {
                   <h2 className="mt-2 text-lg font-semibold leading-tight tracking-[-0.025em] text-text">
                     {nextExam.subject.name}
                   </h2>
+                  <span className="tag tag-square tone-accent mt-2">{formatExamTag(nextExam.exam)}</span>
                 </div>
                 <div className="text-right font-mono tabular-nums">
                   <p className="text-4xl font-semibold leading-none tracking-[-0.05em] text-text">
@@ -579,15 +776,15 @@ export default function TodayPage() {
               <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-text-secondary">
                 <p className="flex items-center gap-2">
                   <GraduationCap size={15} className="text-text-muted" aria-hidden="true" />
-                  {formatDateMedium(nextExam.date)} · {formatExamTime(nextExam.subject.exam_at)}
+                  {formatDateMedium(nextExam.date)} · {formatExamTime(nextExam.exam.exam_at)}
                 </p>
                 <p className="flex items-center gap-2">
                   <MapPin size={15} className="text-text-muted" aria-hidden="true" />
-                  {nextExam.room?.code || nextExam.subject.exam_notes || "Room to be confirmed"}
+                  {nextExam.room?.code || nextExam.exam.notes || "Room to be confirmed"}
                 </p>
               </div>
-              {nextExam.room?.code && nextExam.subject.exam_notes ? (
-                <p className="mt-3 line-clamp-2 text-xs leading-5 text-text-muted">{nextExam.subject.exam_notes}</p>
+              {nextExam.room?.code && nextExam.exam.notes ? (
+                <p className="mt-3 line-clamp-2 text-xs leading-5 text-text-muted">{nextExam.exam.notes}</p>
               ) : null}
               <div className="mt-4">
                 <span className="tag tone-warn">{nextExam.days === 0 ? "today" : nextExam.days === 1 ? "tomorrow" : `in ${nextExam.days} days`}</span>
@@ -602,12 +799,12 @@ export default function TodayPage() {
               {formatDateShort(semester.start_date)} — {formatDateShort(semester.end_date)}
             </p>
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {activeBreak ? (
+              {examSessionActive ? (
+                <span className="tag tone-accent">exam session / sesiune</span>
+              ) : activeBreak ? (
                 <span className="tag tone-accent">break / {activeBreak.label}</span>
               ) : todayDate < semester.start_date ? (
                 <span className="tag tone-muted">starts {formatDateShort(semester.start_date)}</span>
-              ) : todayDate > semester.end_date ? (
-                <span className="tag tone-muted">semester ended</span>
               ) : (
                 <>
                   <span className="tag tone-accent">{todayParity} week</span>
@@ -627,8 +824,8 @@ export default function TodayPage() {
           <section className="panel-quiet p-5">
             <p className="eyebrow">shorthand</p>
             <p className="mt-2 text-sm leading-6 text-text-muted">
-              Signed adds one to your count. Missed uses up a session without adding anything. No sheet records a class
-              that had no list, so you can settle it later.
+              Signed adds one to attended and counted. Missed counts in the total only. No sheet never breaks a streak,
+              and a make-up offsets an earlier missed session.
             </p>
           </section>
         </aside>

@@ -29,6 +29,8 @@ function SemesterFormModal({
   const [name, setName] = useState(semester?.name ?? "");
   const [startDate, setStartDate] = useState(semester?.start_date ?? "");
   const [endDate, setEndDate] = useState(semester?.end_date ?? "");
+  const [examSessionStart, setExamSessionStart] = useState(semester?.exam_session_start ?? "");
+  const [examSessionEnd, setExamSessionEnd] = useState(semester?.exam_session_end ?? "");
   const [parity, setParity] = useState<"odd" | "even">(semester?.first_week_parity ?? "odd");
   const [makeActive, setMakeActive] = useState(semester ? semester.is_active : !hasActive);
   const [formError, setFormError] = useState<string | null>(null);
@@ -43,6 +45,8 @@ function SemesterFormModal({
       name,
       start_date: startDate,
       end_date: endDate,
+      exam_session_start: examSessionStart,
+      exam_session_end: examSessionEnd,
       first_week_parity: parity,
       is_active: semester ? semester.is_active : makeActive
     });
@@ -60,6 +64,8 @@ function SemesterFormModal({
             name: parsed.data.name,
             start_date: parsed.data.start_date,
             end_date: parsed.data.end_date,
+            exam_session_start: parsed.data.exam_session_start,
+            exam_session_end: parsed.data.exam_session_end,
             first_week_parity: parsed.data.first_week_parity
           })
           .eq("id", semester.id);
@@ -184,6 +190,38 @@ function SemesterFormModal({
             />
           </div>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="semester-exam-start" className="label">
+              exam session starts
+            </label>
+            <input
+              id="semester-exam-start"
+              type="date"
+              className="input"
+              value={examSessionStart}
+              onChange={(event) => setExamSessionStart(event.target.value)}
+              disabled={saving}
+            />
+          </div>
+          <div>
+            <label htmlFor="semester-exam-end" className="label">
+              exam session ends
+            </label>
+            <input
+              id="semester-exam-end"
+              type="date"
+              className="input"
+              value={examSessionEnd}
+              onChange={(event) => setExamSessionEnd(event.target.value)}
+              disabled={saving}
+            />
+          </div>
+        </div>
+        <p className="hint">
+          Optional. Regular classes stop after the semester end, and the exam-session badge appears inside this window
+          and after the cutoff.
+        </p>
         <div>
           <label htmlFor="semester-parity" className="label">
             first week is
@@ -489,6 +527,12 @@ export function SettingsSemester() {
                       {formatDateShort(activeSemester.start_date)} — {formatDateShort(activeSemester.end_date)} / first
                       week {activeSemester.first_week_parity}
                     </p>
+                    {activeSemester.exam_session_start && activeSemester.exam_session_end ? (
+                      <p className="mt-0.5 font-mono text-[10px] leading-5 text-text-muted">
+                        sesiune {formatDateShort(activeSemester.exam_session_start)} —{" "}
+                        {formatDateShort(activeSemester.exam_session_end)}
+                      </p>
+                    ) : null}
                   </div>
                   <button
                     type="button"
@@ -589,6 +633,12 @@ export function SettingsSemester() {
                           {formatDateShort(semester.start_date)} — {formatDateShort(semester.end_date)} / first week{" "}
                           {semester.first_week_parity}
                         </p>
+                        {semester.exam_session_start && semester.exam_session_end ? (
+                          <p className="mt-0.5 font-mono text-[10px] leading-5 text-text-muted">
+                            sesiune {formatDateShort(semester.exam_session_start)} —{" "}
+                            {formatDateShort(semester.exam_session_end)}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <button

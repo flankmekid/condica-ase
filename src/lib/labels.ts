@@ -5,10 +5,10 @@ import type {
   ChangeEntityType,
   ComponentKind,
   ExceptionType,
-  PanicStatus,
   ResourceTag,
   ScheduleParity
 } from "@/types/db";
+import type { AttendanceRank } from "@/lib/attendance";
 
 export const COMPONENT_KINDS: ComponentKind[] = ["lecture", "seminar", "lab", "sport", "other"];
 
@@ -91,28 +91,13 @@ export const CHANGE_ACTION_LABEL: Record<ChangeAction, string> = {
   delete: "removed"
 };
 
-export const PANIC_STATUS_WORD: Record<PanicStatus, string> = {
-  optional: "optional",
-  safe: "safe",
-  on_track: "on track",
-  critical: "critical",
-  deficit: "deficit"
-};
-
-export const PANIC_STATUS_CLASS: Record<PanicStatus, string> = {
-  optional: "tone-muted",
-  safe: "tone-safe",
-  on_track: "tone-track",
-  critical: "tone-warn",
-  deficit: "tone-danger"
-};
-
-export const PANIC_STATUS_BAR: Record<PanicStatus, string> = {
-  optional: "bg-text-muted",
-  safe: "bg-status-safe",
-  on_track: "bg-status-track",
-  critical: "bg-status-warn",
-  deficit: "bg-status-danger"
+export const RANK_PILL_CLASS: Record<AttendanceRank, string> = {
+  FC: "rank-fc",
+  S: "rank-s",
+  A: "rank-a",
+  B: "rank-b",
+  C: "rank-c",
+  "—": "rank-unranked"
 };
 
 export const ATTENDANCE_STATUS_CLASS: Record<AttendanceStatus, string> = {

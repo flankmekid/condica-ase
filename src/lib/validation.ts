@@ -54,12 +54,42 @@ const nullableEmail = z
   )
   .transform((value) => value ?? null);
 
-const nullableTimestamp = z
-  .preprocess(
-    (value) => (value === "" || value === undefined ? null : value),
-    z.string().nullable()
-  )
-  .transform((value) => value ?? null);
+const nullableGrade = z.preprocess(
+  (value) => (value === "" || value === undefined || value === null ? null : value),
+  z.coerce
+    .number()
+    .min(0, "Grades must be between 0 and 10.")
+    .max(10, "Grades must be between 0 and 10.")
+    .nullable()
+);
+
+const nullableWeight = z.preprocess(
+  (value) => (value === "" || value === undefined || value === null ? null : value),
+  z.coerce
+    .number()
+    .int("Weight must be a whole number.")
+    .min(1, "Weight must be between 1 and 100.")
+    .max(100, "Weight must be between 1 and 100.")
+    .nullable()
+);
+
+const nullableCredits = z.preprocess(
+  (value) => (value === "" || value === undefined || value === null ? null : value),
+  z.coerce
+    .number()
+    .int("ECTS credits must be a whole number.")
+    .min(0, "ECTS credits cannot be negative.")
+    .max(60, "ECTS credits cannot exceed 60.")
+    .nullable()
+);
+
+const bursaTarget = z.preprocess(
+  (value) => (value === "" || value === undefined ? 9 : value),
+  z.coerce
+    .number()
+    .min(0, "The bursă target must be between 0 and 10.")
+    .max(10, "The bursă target must be between 0 and 10.")
+);
 
 export const allowedEmailSchema = z
   .string()
@@ -82,12 +112,30 @@ export const semesterFormSchema = z
     name: requiredText(80, "Name the semester."),
     start_date: requiredDate,
     end_date: requiredDate,
+    exam_session_start: nullableDate,
+    exam_session_end: nullableDate,
     first_week_parity: z.enum(["odd", "even"]),
     is_active: z.boolean()
   })
   .refine((value) => value.end_date > value.start_date, {
     message: "The end date must be after the start date.",
     path: ["end_date"]
+  })
+  .superRefine((value, context) => {
+    if ((value.exam_session_start && !value.exam_session_end) || (!value.exam_session_start && value.exam_session_end)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Set both exam session dates, or leave both blank.",
+        path: ["exam_session_end"]
+      });
+    }
+    if (value.exam_session_start && value.exam_session_end && value.exam_session_end < value.exam_session_start) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "The exam session must end on or after it starts.",
+        path: ["exam_session_end"]
+      });
+    }
   });
 
 export const semesterBreakFormSchema = z
@@ -121,19 +169,25 @@ export const subjectFormSchema = z.object({
   short_name: nullableText(24),
   professor_name: nullableText(120),
   professor_email: nullableEmail,
+  ects_credits: nullableCredits,
+  bursa_enabled: z.boolean(),
+  bursa_target: bursaTarget,
   color: z.string().regex(hexColorRegex, "Use a six-digit hex colour.")
 });
 
-export const subjectExamFormSchema = z.object({
+export const subjectBursaSchema = z.object({
+  bursa_enabled: z.boolean(),
+  bursa_target: bursaTarget
+});
+
+export const examFormSchema = z.object({
   subject_id: z.string().uuid(),
   exam_date: requiredDate,
   exam_time: requiredTime,
-  exam_room_id: nullableUuid,
-  exam_notes: nullableText(600)
-});
-
-export const subjectExamUpdateSchema = z.object({
-  exam_at: nullableTimestamp,
+  exam_type: z.enum(["partial", "sesiune", "verificare", "activitate"]),
+  weight: nullableWeight,
+  min_grade: nullableGrade,
+  obtained_grade: nullableGrade,
   exam_room_id: nullableUuid,
   exam_notes: nullableText(600)
 });
@@ -285,6 +339,9 @@ export const subjectSnapshotSchema = z.object({
   exam_at: z.string().nullable(),
   exam_room_id: z.string().uuid().nullable(),
   exam_notes: z.string().nullable(),
+  ects_credits: z.number().int().min(0).max(60).nullable().optional(),
+  bursa_enabled: z.boolean().optional(),
+  bursa_target: z.number().min(0).max(10).optional(),
   color: z.string(),
   deleted_at: z.string().nullable()
 });

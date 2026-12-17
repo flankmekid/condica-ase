@@ -66,9 +66,17 @@ export function Modal({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-5"
+          style={footer ? undefined : { paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
+        >
+          {children}
+        </div>
         {footer ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-5 py-4">
+          <div
+            className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-5 py-4"
+            style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
+          >
             {footer}
           </div>
         ) : null}

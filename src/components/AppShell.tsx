@@ -127,7 +127,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
       if ("caches" in window) {
         try {
-          await window.caches.delete("condica-pages-v2");
+          await window.caches.delete("condica-pages-v3");
         } catch (cacheError) {
           void cacheError;
         }
@@ -197,20 +197,25 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="lg:pl-[236px]">
-        <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-bg px-4 sm:px-6 lg:hidden">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="condica ase home">
-            <BrandMark size={27} knockout="var(--bg)" className="shrink-0" />
-            <BrandWordmark primary="condica" size="sm" />
-          </Link>
-          <Link href="/log" className="btn btn-ghost btn-icon" aria-label="Open quick log">
-            <NotebookPen size={18} aria-hidden="true" />
-          </Link>
+        <header
+          className="sticky top-0 z-40 border-b border-border bg-bg px-4 sm:px-6 lg:hidden"
+          style={{ paddingTop: "env(safe-area-inset-top)" }}
+        >
+          <div className="flex h-14 items-center justify-between">
+            <Link href="/" className="flex items-center gap-2.5" aria-label="condica ase home">
+              <BrandMark size={27} knockout="var(--bg)" className="shrink-0" />
+              <BrandWordmark primary="condica" size="sm" />
+            </Link>
+            <Link href="/log" className="btn btn-ghost btn-icon" aria-label="Open quick log">
+              <NotebookPen size={18} aria-hidden="true" />
+            </Link>
+          </div>
         </header>
 
         {!online ? (
           <div
             role="status"
-            className="sticky top-14 z-30 flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs leading-5 text-text-muted lg:top-0"
+            className="offline-banner sticky z-30 flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs leading-5 text-text-muted"
           >
             <WifiOff size={13} aria-hidden="true" />
             Offline. Shared edits are locked until the connection returns.

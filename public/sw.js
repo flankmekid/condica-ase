@@ -1,5 +1,5 @@
-const SHELL_CACHE = "condica-shell-v2";
-const PAGE_CACHE = "condica-pages-v2";
+const SHELL_CACHE = "condica-shell-v3";
+const PAGE_CACHE = "condica-pages-v3";
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
   "/icon.svg",

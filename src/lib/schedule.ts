@@ -43,7 +43,7 @@ export interface EffectiveOccurrence {
 export interface ResolveOccurrencesArgs {
   startDate: string;
   endDate: string;
-  semester: Pick<SemesterRow, "start_date" | "first_week_parity">;
+  semester: Pick<SemesterRow, "start_date" | "end_date" | "first_week_parity">;
   breaks: SemesterBreakRow[];
   slots: ScheduleSlotRow[];
   exceptions: ScheduleExceptionRow[];
@@ -216,6 +216,9 @@ export function resolveOccurrences(args: ResolveOccurrencesArgs): EffectiveOccur
   for (let date = startDate; date <= endDate; date = addDays(date, 1)) {
     const parity = weekParityForDate(semester, date);
     if (dateIsBreak(date)) {
+      continue;
+    }
+    if (date > semester.end_date) {
       continue;
     }
     for (const slot of slots) {

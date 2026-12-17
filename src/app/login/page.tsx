@@ -6,7 +6,7 @@ import { ArrowRight, Mail, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { buttonClass, FormError, PageLoader, Spinner } from "@/components/ui";
-import { friendlyAuthMessage, NEXT_PATH_COOKIE, sanitizeNextPath } from "@/lib/auth";
+import { AUTH_ORIGIN_COOKIE, friendlyAuthMessage, NEXT_PATH_COOKIE, sanitizeNextPath } from "@/lib/auth";
 import { CONFIG_ERROR_MESSAGE, getGroupLabel, readPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { allowedEmailSchema } from "@/lib/validation";
@@ -69,9 +69,11 @@ function LoginView() {
   const configError = env.configured ? null : CONFIG_ERROR_MESSAGE;
   const visibleError = authError ?? configError;
 
-  function rememberNextPath(target: string) {
+  function rememberAuthContext(target: string) {
     const secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `${NEXT_PATH_COOKIE}=${encodeURIComponent(target)}; Path=/; Max-Age=600; SameSite=Lax${secure}`;
+    const attributes = `Path=/; Max-Age=600; SameSite=Lax${secure}`;
+    document.cookie = `${NEXT_PATH_COOKIE}=${encodeURIComponent(target)}; ${attributes}`;
+    document.cookie = `${AUTH_ORIGIN_COOKIE}=${encodeURIComponent(window.location.origin)}; ${attributes}`;
   }
 
   async function handleGoogle() {
@@ -81,7 +83,7 @@ function LoginView() {
     setBusy("google");
     setAuthError(null);
     setSentTo(null);
-    rememberNextPath(next);
+    rememberAuthContext(next);
     try {
       const supabase = getSupabaseBrowserClient();
       const redirectTo = `${window.location.origin}/auth/callback`;
@@ -114,7 +116,7 @@ function LoginView() {
       return;
     }
     setBusy("email");
-    rememberNextPath(next);
+    rememberAuthContext(next);
     try {
       const supabase = getSupabaseBrowserClient();
       const redirectTo = `${window.location.origin}/auth/callback`;

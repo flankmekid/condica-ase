@@ -110,6 +110,19 @@ button {
   color: inherit;
 }
 
+button,
+a,
+label,
+input,
+select,
+textarea,
+[role="button"],
+[role="switch"],
+.btn,
+.chip {
+  touch-action: manipulation;
+}
+
 input[type="checkbox"] {
   width: 1rem;
   height: 1rem;
@@ -483,6 +496,105 @@ input[type="checkbox"] {
   display: none;
 }
 
+.offline-banner {
+  top: calc(3.5rem + env(safe-area-inset-top));
+}
+
+.rank-fc {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--accent) 46%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, #ffffff 18%, transparent);
+}
+
+.rank-s {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+}
+
+.rank-a {
+  border-color: color-mix(in srgb, var(--text) 65%, transparent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.rank-b {
+  border-color: color-mix(in srgb, var(--text-muted) 48%, transparent);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.rank-c {
+  border-color: color-mix(in srgb, var(--status-danger) 38%, transparent);
+  background: color-mix(in srgb, var(--status-danger) 4%, transparent);
+  color: color-mix(in srgb, var(--status-danger-ink) 82%, var(--text-muted));
+}
+
+.rank-unranked {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.streak-pill {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+}
+
+.progress-fill {
+  transition: width 300ms ease;
+}
+
+.progress-safe {
+  background: var(--status-safe);
+}
+
+.progress-overdrive {
+  background: linear-gradient(
+    90deg,
+    var(--accent-strong),
+    var(--accent),
+    var(--accent-ink),
+    var(--accent)
+  );
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: overdrive-sheen 1.8s linear infinite;
+}
+
+.checkin-glow {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--accent-ink), #ffffff, var(--accent-ink), transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 80%, transparent);
+  animation: checkin-sweep 560ms ease-out both;
+}
+
+.checkin-pop {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  pointer-events: none;
+  font-family: var(--font-mono), "JetBrains Mono", monospace;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent-ink);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: checkin-pop 720ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.day-fc-mark {
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
 .skip-link {
   position: fixed;
   top: 0.75rem;
@@ -524,6 +636,43 @@ input[type="checkbox"] {
   }
 }
 
+@keyframes overdrive-sheen {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes checkin-sweep {
+  0% {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 0;
+  }
+}
+
+@keyframes checkin-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(1.06);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -536,3 +685,17 @@ input[type="checkbox"] {
 }
 
 @tailwind utilities;
+
+@media (min-width: 1024px) {
+  .offline-banner {
+    top: 0;
+  }
+}
+
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

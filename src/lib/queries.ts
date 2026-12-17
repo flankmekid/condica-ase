@@ -2,6 +2,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type {
   AttendanceLogRow,
   Database,
+  ExamRow,
   ProfileRow,
   ResourceLinkRow,
   RoomRow,
@@ -19,6 +20,7 @@ export interface ScheduleContext {
   breaks: SemesterBreakRow[];
   subjects: SubjectRow[];
   components: SubjectComponentRow[];
+  exams: ExamRow[];
   slots: ScheduleSlotRow[];
   exceptions: ScheduleExceptionRow[];
   rooms: RoomRow[];
@@ -29,6 +31,7 @@ const emptyContext: ScheduleContext = {
   breaks: [],
   subjects: [],
   components: [],
+  exams: [],
   slots: [],
   exceptions: [],
   rooms: []
@@ -108,15 +111,26 @@ export async function loadScheduleContext(
   const subjectIds = subjects.map((subject) => subject.id);
 
   let components: SubjectComponentRow[] = [];
+  let exams: ExamRow[] = [];
   if (subjectIds.length > 0) {
-    const { data, error } = await supabase
-      .from("subject_components")
-      .select("*")
-      .in("subject_id", subjectIds)
-      .is("deleted_at", null)
-      .order("created_at");
-    ensureNoError(error);
-    components = data ?? [];
+    const [componentsResult, examsResult] = await Promise.all([
+      supabase
+        .from("subject_components")
+        .select("*")
+        .in("subject_id", subjectIds)
+        .is("deleted_at", null)
+        .order("created_at"),
+      supabase
+        .from("exams")
+        .select("*")
+        .in("subject_id", subjectIds)
+        .is("deleted_at", null)
+        .order("exam_at")
+    ]);
+    ensureNoError(componentsResult.error);
+    ensureNoError(examsResult.error);
+    components = componentsResult.data ?? [];
+    exams = examsResult.data ?? [];
   }
 
   const componentIds = components.map((component) => component.id);
@@ -149,6 +163,7 @@ export async function loadScheduleContext(
     breaks: breaksResult.data ?? [],
     subjects,
     components,
+    exams,
     slots: slots.data ?? [],
     exceptions: exceptions.data ?? [],
     rooms: roomsResult.data ?? []

@@ -1,4 +1,5 @@
 export const NEXT_PATH_COOKIE = "condica_next";
+export const AUTH_ORIGIN_COOKIE = "condica_origin";
 
 export function sanitizeNextPath(value: string | null | undefined): string {
   if (

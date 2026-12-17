@@ -29,6 +29,11 @@ export function SubjectModal({
   const [shortName, setShortName] = useState(subject?.short_name ?? "");
   const [professorName, setProfessorName] = useState(subject?.professor_name ?? "");
   const [professorEmail, setProfessorEmail] = useState(subject?.professor_email ?? "");
+  const [ectsCredits, setEctsCredits] = useState(
+    subject?.ects_credits === null || subject?.ects_credits === undefined ? "" : String(subject.ects_credits)
+  );
+  const [bursaEnabled, setBursaEnabled] = useState(subject?.bursa_enabled ?? false);
+  const [bursaTarget, setBursaTarget] = useState(String(subject?.bursa_target ?? 9));
   const [color, setColor] = useState(subject?.color ?? SUBJECT_COLOR_PRESETS[0].value);
   const [isPersonal, setIsPersonal] = useState(subject?.is_personal ?? false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -47,6 +52,9 @@ export function SubjectModal({
       short_name: shortName,
       professor_name: professorName,
       professor_email: professorEmail,
+      ects_credits: ectsCredits,
+      bursa_enabled: bursaEnabled,
+      bursa_target: bursaTarget,
       color
     });
     if (!parsed.success) {
@@ -64,6 +72,9 @@ export function SubjectModal({
             short_name: parsed.data.short_name,
             professor_name: parsed.data.professor_name,
             professor_email: parsed.data.professor_email,
+            ects_credits: parsed.data.ects_credits,
+            bursa_enabled: parsed.data.bursa_enabled,
+            bursa_target: parsed.data.bursa_target,
             color: parsed.data.color,
             updated_by: userId
           })
@@ -81,6 +92,9 @@ export function SubjectModal({
           short_name: parsed.data.short_name,
           professor_name: parsed.data.professor_name,
           professor_email: parsed.data.professor_email,
+          ects_credits: parsed.data.ects_credits,
+          bursa_enabled: parsed.data.bursa_enabled,
+          bursa_target: parsed.data.bursa_target,
           color: parsed.data.color,
           created_by: userId,
           updated_by: userId
@@ -188,6 +202,60 @@ export function SubjectModal({
             />
           </div>
         </div>
+
+        <fieldset>
+          <legend className="label">ECTS & bursă</legend>
+          <div className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+            <div>
+              <label htmlFor="subject-ects" className="label">
+                ECTS credits
+              </label>
+              <input
+                id="subject-ects"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={60}
+                step={1}
+                className="input font-mono tabular-nums"
+                value={ectsCredits}
+                onChange={(event) => setEctsCredits(event.target.value)}
+                placeholder="6"
+                disabled={saving}
+              />
+            </div>
+            <div>
+              <span className="label">bursă</span>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-xs font-medium text-text-secondary">
+                  <input
+                    type="checkbox"
+                    checked={bursaEnabled}
+                    onChange={(event) => setBursaEnabled(event.target.checked)}
+                    disabled={saving}
+                  />
+                  Track bursă
+                </label>
+                <label className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="font-mono text-[10px] uppercase text-text-muted">target</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={10}
+                    step={0.01}
+                    className="input font-mono tabular-nums"
+                    value={bursaTarget}
+                    onChange={(event) => setBursaTarget(event.target.value)}
+                    disabled={saving || !bursaEnabled}
+                    aria-label="Bursă target grade"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+          <p className="hint">Credits weight the projected average. The target feeds the exam calculator.</p>
+        </fieldset>
 
         <fieldset>
           <legend className="label">scope</legend>
