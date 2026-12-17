@@ -6,7 +6,7 @@ export function SettingsInstall() {
     <SettingsSection
       icon={Smartphone}
       title="Install on phone"
-      description="condica is a PWA. Install it once and it opens without browser chrome."
+      description="apocrypha / ase is a PWA. Install it once and it opens without browser chrome."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="panel-quiet p-4">

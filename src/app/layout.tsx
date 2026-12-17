@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Poppins } from "next/font/google";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
@@ -23,16 +24,16 @@ const poppins = Poppins({
   display: "swap"
 });
 
-const themeInit = `try{var saved=localStorage.getItem("condica-theme");if(saved==="light"||saved==="dark"){document.documentElement.dataset.theme=saved}}catch(error){}`;
+const themeInit = `try{var saved=localStorage.getItem("condica-theme");if(saved==="light"||saved==="dark"){document.documentElement.dataset.theme=saved}var lang=localStorage.getItem("apocrypha-lang");if(lang==="ro"){document.documentElement.lang="ro"}else if(lang==="en"||lang==="hybrid"){document.documentElement.lang="en"}}catch(error){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://ase.apocrypha.ro"),
   title: {
-    default: "condica-ase",
-    template: "%s · condica-ase"
+    default: "apocrypha / ase",
+    template: "%s · apocrypha / ase"
   },
-  description: "Shared timetable, attendance tracking, and exam calendar for one ASE Bucharest student group.",
-  applicationName: "condica-ase",
+  description: "Shared timetable, attendance tracking, and exam calendar for ASE Bucharest student groups.",
+  applicationName: "apocrypha / ase",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "condica",
+    title: "apocrypha",
     statusBarStyle: "black-translucent"
   },
   formatDetection: {
@@ -70,7 +71,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
         <ServiceWorkerRegistrar />
       </body>
     </html>

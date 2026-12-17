@@ -1,9 +1,16 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { Radio, Trash2 } from "lucide-react";
+import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import {
+  initialRoomInlineValue,
+  resolveInlineRoomId,
+  RoomInlineField,
+  type RoomInlineValue
+} from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
@@ -23,6 +30,10 @@ export function SlotModal({
   components,
   subjects,
   rooms,
+  groupId,
+  canEditGroup,
+  canBroadcast,
+  seriesName,
   userId,
   defaultDay,
   onClose,
@@ -33,6 +44,10 @@ export function SlotModal({
   components: SubjectComponentRow[];
   subjects: SubjectRow[];
   rooms: RoomRow[];
+  groupId: string;
+  canEditGroup: boolean;
+  canBroadcast?: boolean;
+  seriesName?: string;
   userId: string;
   defaultDay: number;
   onClose: () => void;
@@ -53,41 +68,78 @@ export function SlotModal({
       }),
     [components, subjectById]
   );
-  const [componentId, setComponentId] = useState(slot?.component_id ?? sortedComponents[0]?.id ?? "");
+
+  const initialComponentId = slot?.component_id ?? sortedComponents[0]?.id ?? "";
+  const [componentId, setComponentId] = useState(initialComponentId);
   const [dayOfWeek, setDayOfWeek] = useState(String(slot?.day_of_week ?? defaultDay));
   const [startTime, setStartTime] = useState(normalizeTime(slot?.start_time ?? "08:00"));
   const [endTime, setEndTime] = useState(normalizeTime(slot?.end_time ?? "10:00"));
-  const [roomId, setRoomId] = useState(slot?.room_id ?? "");
-  const [roomFallback, setRoomFallback] = useState(slot?.room_label_fallback ?? "");
+  const [roomValue, setRoomValue] = useState<RoomInlineValue>(() => {
+    if (slot) {
+      return initialRoomInlineValue(slot.room_id, rooms, slot.room_label_fallback);
+    }
+    const comp = sortedComponents.find((item) => item.id === initialComponentId);
+    const subj = comp ? subjectById.get(comp.subject_id) : null;
+    return initialRoomInlineValue(comp?.default_room_id ?? subj?.default_room_id, rooms);
+  });
   const [parity, setParity] = useState(slot?.parity ?? "all");
   const [validFrom, setValidFrom] = useState(slot?.valid_from ?? "");
   const [validUntil, setValidUntil] = useState(slot?.valid_until ?? "");
+  const [broadcastToSeries, setBroadcastToSeries] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const online = useOnline();
   const { notify } = useToast();
 
+  const selectedComp = sortedComponents.find((item) => item.id === componentId) ?? null;
+  const selectedSubject = selectedComp ? subjectById.get(selectedComp.subject_id) ?? null : null;
+  const showSeriesBroadcast = Boolean(canBroadcast && selectedComp && selectedSubject && !selectedSubject.is_personal);
+
+  function handleComponentChange(nextId: string) {
+    setComponentId(nextId);
+    if (!slot) {
+      const comp = sortedComponents.find((item) => item.id === nextId);
+      const subj = comp ? subjectById.get(comp.subject_id) : null;
+      const defaultId = comp?.default_room_id ?? subj?.default_room_id;
+      if (defaultId) {
+        setRoomValue(initialRoomInlineValue(defaultId, rooms));
+      }
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
-    const parsed = slotFormSchema.safeParse({
-      component_id: componentId,
-      day_of_week: dayOfWeek,
-      start_time: startTime,
-      end_time: endTime,
-      room_id: roomId || null,
-      room_label_fallback: roomFallback,
-      parity,
-      valid_from: validFrom || null,
-      valid_until: validUntil || null
-    });
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Check the slot details.");
-      return;
-    }
     setSaving(true);
     try {
       const supabase = getSupabaseBrowserClient();
+      const resolvedRoomId = canEditGroup
+        ? await resolveInlineRoomId(supabase, {
+            groupId,
+            userId,
+            value: roomValue,
+            rooms
+          })
+        : rooms.find((room) => room.code.trim().toUpperCase() === roomValue.code.trim().toUpperCase())?.id ?? null;
+
+      const fallbackLabel = resolvedRoomId ? null : roomValue.code.trim() || null;
+
+      const parsed = slotFormSchema.safeParse({
+        component_id: componentId,
+        day_of_week: dayOfWeek,
+        start_time: startTime,
+        end_time: endTime,
+        room_id: resolvedRoomId,
+        room_label_fallback: fallbackLabel,
+        parity,
+        valid_from: validFrom || null,
+        valid_until: validUntil || null
+      });
+      if (!parsed.success) {
+        setFormError(parsed.error.issues[0]?.message ?? "Check the slot details.");
+        return;
+      }
+
       if (slot) {
         const { error } = await supabase
           .from("schedule_slots")
@@ -107,7 +159,6 @@ export function SlotModal({
         if (error) {
           throw new Error(error.message);
         }
-        notify("Base slot updated for every matching week.");
       } else {
         const { error } = await supabase.from("schedule_slots").insert({
           component_id: parsed.data.component_id,
@@ -124,8 +175,24 @@ export function SlotModal({
         if (error) {
           throw new Error(error.message);
         }
-        notify("Recurring slot added to the shared timetable.");
       }
+
+      if (showSeriesBroadcast && broadcastToSeries) {
+        const { data: syncedCount, error: broadcastError } = await supabase.rpc("broadcast_series_lecture", {
+          p_source_component_id: parsed.data.component_id
+        });
+        if (broadcastError) {
+          throw new Error(broadcastError.message);
+        }
+        notify(
+          `Slot saved and synced to ${syncedCount ?? 0} other ${(syncedCount ?? 0) === 1 ? "group" : "groups"} in ${
+            seriesName || "the series"
+          }.`
+        );
+      } else {
+        notify(slot ? "Base slot updated for every matching week." : "Recurring slot added to the timetable.");
+      }
+
       await onSaved();
     } catch (saveError) {
       setFormError(getErrorMessage(saveError));
@@ -145,7 +212,7 @@ export function SlotModal({
       title={slot ? "Edit base slot" : "Add recurring slot"}
       description={
         slot
-          ? "This is the shared weekly rule. One-off changes live in the slot drawer."
+          ? "This is the weekly rule. One-off changes live in the slot drawer."
           : "This repeats every matching week, following the odd/even parity and its valid dates."
       }
       size="lg"
@@ -181,7 +248,7 @@ export function SlotModal({
             id="slot-component"
             className="select"
             value={componentId}
-            onChange={(event) => setComponentId(event.target.value)}
+            onChange={(event) => handleComponentChange(event.target.value)}
             disabled={saving || sortedComponents.length === 0}
             data-autofocus
             required
@@ -191,8 +258,8 @@ export function SlotModal({
               const subject = subjectById.get(component.subject_id);
               return (
                 <option key={component.id} value={component.id}>
-                  {subject?.name ?? "Subject"} · {COMPONENT_KIND_LABEL[component.kind]}
-                  {component.label ? ` · ${component.label}` : ""}
+                  {subject?.name ?? "Subject"} / {COMPONENT_KIND_LABEL[component.kind]}
+                  {component.label ? ` / ${component.label}` : ""}
                 </option>
               );
             })}
@@ -248,43 +315,14 @@ export function SlotModal({
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="slot-room" className="label">
-              room
-            </label>
-            <select
-              id="slot-room"
-              className="select"
-              value={roomId}
-              onChange={(event) => setRoomId(event.target.value)}
-              disabled={saving}
-            >
-              <option value="">No room from the directory</option>
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.code}
-                  {room.building ? ` · ${room.building}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="slot-room-fallback" className="label">
-              room label fallback
-            </label>
-            <input
-              id="slot-room-fallback"
-              className="input"
-              value={roomFallback}
-              onChange={(event) => setRoomFallback(event.target.value)}
-              placeholder="e.g. 2201 or TBD"
-              maxLength={40}
-              disabled={saving}
-            />
-          </div>
-        </div>
-        <p className="hint -mt-2">If a room is selected, its code wins over the fallback label.</p>
+        <RoomInlineField
+          label="room code"
+          value={roomValue}
+          rooms={rooms}
+          onChange={setRoomValue}
+          disabled={saving}
+          canCreate={canEditGroup}
+        />
 
         <div>
           <label htmlFor="slot-parity" className="label">
@@ -310,12 +348,10 @@ export function SlotModal({
             <label htmlFor="slot-valid-from" className="label">
               valid from
             </label>
-            <input
+            <DateInput
               id="slot-valid-from"
-              type="date"
-              className="input"
               value={validFrom}
-              onChange={(event) => setValidFrom(event.target.value)}
+              onChange={setValidFrom}
               disabled={saving}
             />
           </div>
@@ -323,17 +359,36 @@ export function SlotModal({
             <label htmlFor="slot-valid-until" className="label">
               valid until
             </label>
-            <input
+            <DateInput
               id="slot-valid-until"
-              type="date"
-              className="input"
               value={validUntil}
-              onChange={(event) => setValidUntil(event.target.value)}
+              onChange={setValidUntil}
               disabled={saving}
             />
           </div>
         </div>
         <p className="hint -mt-2">Leave the validity dates blank to repeat for the whole semester.</p>
+
+        {showSeriesBroadcast ? (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-bg p-3">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={broadcastToSeries}
+              onChange={(event) => setBroadcastToSeries(event.target.checked)}
+              disabled={saving}
+            />
+            <span>
+              <span className="flex items-center gap-1.5 text-sm font-medium text-text">
+                <Radio size={14} className="text-accent-ink" aria-hidden="true" />
+                Broadcast to all groups in {seriesName || "this series"}
+              </span>
+              <span className="mt-0.5 block text-xs leading-5 text-text-muted">
+                Syncs this shared component, room, and its slots across every group in the same faculty &amp; series.
+              </span>
+            </span>
+          </label>
+        ) : null}
 
         {formError ? <FormError message={formError} /> : null}
       </form>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, History as HistoryIcon, RotateCcw, UserRound } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useGroup } from "@/components/GroupProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, EmptyState, PageHeader, PageLoader, Spinner } from "@/components/ui";
@@ -163,6 +164,8 @@ function confirmCopy(entry: ChangeLogRow): string {
 }
 
 export default function HistoryPage() {
+  const { activeGroup, canEdit } = useGroup();
+  const groupId = activeGroup?.id ?? null;
   const [entries, setEntries] = useState<ChangeLogRow[]>([]);
   const [profiles, setProfiles] = useState<Record<string, string>>({});
   const [userId, setUserId] = useState<string | null>(null);
@@ -176,6 +179,10 @@ export default function HistoryPage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -187,6 +194,7 @@ export default function HistoryPage() {
         supabase
           .from("change_log")
           .select("*")
+          .eq("group_id", groupId)
           .order("created_at", { ascending: false })
           .limit(PAGE_SIZE + 1),
         supabase.from("profiles").select("*")
@@ -213,13 +221,16 @@ export default function HistoryPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   async function loadMore() {
+    if (!groupId) {
+      return;
+    }
     setLoadingMore(true);
     try {
       const supabase = getSupabaseBrowserClient();
@@ -227,6 +238,7 @@ export default function HistoryPage() {
       const { data, error: moreError } = await supabase
         .from("change_log")
         .select("*")
+        .eq("group_id", groupId)
         .order("created_at", { ascending: false })
         .range(from, from + PAGE_SIZE);
       if (moreError) {
@@ -340,7 +352,7 @@ export default function HistoryPage() {
                     {actor}
                   </p>
                 </div>
-                {canRestore ? (
+                {canRestore && canEdit ? (
                   <button
                     type="button"
                     className={buttonClass("secondary", "sm", "shrink-0")}

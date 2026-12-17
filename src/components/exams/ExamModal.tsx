@@ -1,8 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Radio } from "lucide-react";
+import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import {
+  initialRoomInlineValue,
+  resolveInlineRoomId,
+  RoomInlineField,
+  type RoomInlineValue
+} from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
@@ -16,6 +24,10 @@ export function ExamModal({
   exam,
   subjects,
   rooms,
+  groupId,
+  canEditGroup,
+  canBroadcast,
+  seriesName,
   userId,
   onClose,
   onSaved
@@ -23,6 +35,10 @@ export function ExamModal({
   exam: ExamRow | null;
   subjects: SubjectRow[];
   rooms: RoomRow[];
+  groupId: string;
+  canEditGroup: boolean;
+  canBroadcast?: boolean;
+  seriesName?: string;
   userId: string;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
@@ -39,59 +55,118 @@ export function ExamModal({
   const [obtainedGrade, setObtainedGrade] = useState(
     exam?.obtained_grade === null || exam?.obtained_grade === undefined ? "" : String(exam.obtained_grade)
   );
-  const [roomId, setRoomId] = useState(exam?.room_id ?? "");
+  const [roomValue, setRoomValue] = useState<RoomInlineValue>(() =>
+    initialRoomInlineValue(exam?.room_id, rooms)
+  );
   const [notes, setNotes] = useState(exam?.notes ?? "");
+  const [broadcastToSeries, setBroadcastToSeries] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const online = useOnline();
   const { notify } = useToast();
 
+  const selectedSubject = subjects.find((item) => item.id === subjectId) ?? null;
+  const showSeriesBroadcast = Boolean(canBroadcast && selectedSubject && !selectedSubject.is_personal);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
-    const parsed = examFormSchema.safeParse({
-      subject_id: subjectId,
-      exam_date: examDate,
-      exam_time: examTime,
-      exam_type: examType,
-      weight,
-      min_grade: minGrade,
-      obtained_grade: obtainedGrade,
-      exam_room_id: roomId,
-      exam_notes: notes
-    });
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Check the exam details.");
-      return;
-    }
     setSaving(true);
     try {
       const supabase = getSupabaseBrowserClient();
+      const resolvedRoomId = canEditGroup
+        ? await resolveInlineRoomId(supabase, {
+            groupId,
+            userId,
+            value: roomValue,
+            rooms
+          })
+        : rooms.find((room) => room.code.trim().toUpperCase() === roomValue.code.trim().toUpperCase())?.id ?? null;
+
+      const parsed = examFormSchema.safeParse({
+        subject_id: subjectId,
+        exam_date: examDate,
+        exam_time: examTime,
+        exam_type: examType,
+        weight,
+        min_grade: minGrade,
+        obtained_grade: obtainedGrade,
+        exam_room_id: resolvedRoomId,
+        exam_notes: notes
+      });
+      if (!parsed.success) {
+        setFormError(parsed.error.issues[0]?.message ?? "Check the exam details.");
+        return;
+      }
+
       const subject = subjects.find((item) => item.id === parsed.data.subject_id);
       const payload = {
         subject_id: parsed.data.subject_id,
         exam_type: parsed.data.exam_type,
         weight: parsed.data.weight,
         min_grade: parsed.data.min_grade,
-        obtained_grade: parsed.data.obtained_grade,
         exam_at: bucharestDateAndTimeToIso(parsed.data.exam_date, parsed.data.exam_time),
         room_id: parsed.data.exam_room_id,
         notes: parsed.data.exam_notes,
         updated_by: userId
       };
+
+      let savedExamId: string;
       if (exam) {
         const { error } = await supabase.from("exams").update(payload).eq("id", exam.id);
         if (error) {
           throw new Error(error.message);
         }
-        notify(`${subject?.name ?? "Subject"}: exam updated.`);
+        savedExamId = exam.id;
       } else {
-        const { error } = await supabase.from("exams").insert({ ...payload, created_by: userId });
+        const { data: inserted, error } = await supabase
+          .from("exams")
+          .insert({ ...payload, created_by: userId })
+          .select("id")
+          .single();
         if (error) {
           throw new Error(error.message);
         }
-        notify(`Exam added for ${subject?.name ?? "subject"}.`);
+        savedExamId = inserted.id;
       }
+
+      // Save private per-user obtained_grade
+      if (parsed.data.obtained_grade !== null) {
+        const { error: gradeError } = await supabase.from("user_exam_grades").upsert(
+          {
+            user_id: userId,
+            exam_id: savedExamId,
+            obtained_grade: parsed.data.obtained_grade
+          },
+          { onConflict: "user_id,exam_id" }
+        );
+        if (gradeError) {
+          throw new Error(gradeError.message);
+        }
+      } else if (exam) {
+        await supabase
+          .from("user_exam_grades")
+          .delete()
+          .eq("user_id", userId)
+          .eq("exam_id", savedExamId);
+      }
+
+      if (showSeriesBroadcast && broadcastToSeries) {
+        const { data: syncedCount, error: broadcastError } = await supabase.rpc("broadcast_series_exam", {
+          p_source_exam_id: savedExamId
+        });
+        if (broadcastError) {
+          throw new Error(broadcastError.message);
+        }
+        notify(
+          `${subject?.name ?? "Exam"} saved and synced to ${syncedCount ?? 0} other ${
+            (syncedCount ?? 0) === 1 ? "group" : "groups"
+          } in ${seriesName || "the series"}.`
+        );
+      } else {
+        notify(exam ? `${subject?.name ?? "Subject"}: exam updated.` : `Exam added for ${subject?.name ?? "subject"}.`);
+      }
+
       await onSaved();
     } catch (saveError) {
       setFormError(getErrorMessage(saveError));
@@ -111,7 +186,7 @@ export function ExamModal({
       title={exam ? "Edit exam" : "Add exam"}
       description={
         exam
-          ? "Update the date, room, weight, prag, or obtained grade."
+          ? "Update the shared date, room, weight, prag, or your private grade."
           : "Add a parțial, sesiune exam, verificare, or activitate to this subject."
       }
       size="lg"
@@ -166,12 +241,10 @@ export function ExamModal({
             <label htmlFor="exam-date" className="label">
               date
             </label>
-            <input
+            <DateInput
               id="exam-date"
-              type="date"
-              className="input"
               value={examDate}
-              onChange={(event) => setExamDate(event.target.value)}
+              onChange={setExamDate}
               disabled={saving}
               required
             />
@@ -234,7 +307,7 @@ export function ExamModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="exam-min-grade" className="label">
-              min grade · prag
+              min grade / prag
             </label>
             <input
               id="exam-min-grade"
@@ -252,7 +325,7 @@ export function ExamModal({
           </div>
           <div>
             <label htmlFor="exam-obtained-grade" className="label">
-              obtained grade
+              your grade (private)
             </label>
             <input
               id="exam-obtained-grade"
@@ -270,30 +343,18 @@ export function ExamModal({
           </div>
         </div>
         <p className="hint">
-          Weight is the percent of the final grade. The pass target is fixed at 5.00; min grade raises the required score
-          for this exam when it is higher. A graded exam below its prag is flagged on the card.
+          Your obtained grade is private to your account. Weight and prag are shared with the group.
         </p>
 
-        <div>
-          <label htmlFor="exam-room" className="label">
-            room
-          </label>
-          <select
-            id="exam-room"
-            className="select"
-            value={roomId}
-            onChange={(event) => setRoomId(event.target.value)}
-            disabled={saving}
-          >
-            <option value="">No room attached yet</option>
-            {rooms.map((room) => (
-              <option key={room.id} value={room.id}>
-                {room.code}
-                {room.building ? ` · ${room.building}` : ""}
-              </option>
-            ))}
-          </select>
-        </div>
+        <RoomInlineField
+          label="room code (optional)"
+          value={roomValue}
+          rooms={rooms}
+          onChange={setRoomValue}
+          disabled={saving}
+          canCreate={canEditGroup}
+        />
+
         <div>
           <label htmlFor="exam-notes" className="label">
             sitting note
@@ -308,6 +369,28 @@ export function ExamModal({
             disabled={saving}
           />
         </div>
+
+        {showSeriesBroadcast ? (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-bg p-3">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={broadcastToSeries}
+              onChange={(event) => setBroadcastToSeries(event.target.checked)}
+              disabled={saving}
+            />
+            <span>
+              <span className="flex items-center gap-1.5 text-sm font-medium text-text">
+                <Radio size={14} className="text-accent-ink" aria-hidden="true" />
+                Broadcast to all groups in {seriesName || "this series"}
+              </span>
+              <span className="mt-0.5 block text-xs leading-5 text-text-muted">
+                Pushes this exam date, room, weight, and prag to every group in the same faculty &amp; series.
+              </span>
+            </span>
+          </label>
+        ) : null}
+
         {formError ? <FormError message={formError} /> : null}
       </form>
     </Modal>

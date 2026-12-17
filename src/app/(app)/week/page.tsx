@@ -17,6 +17,9 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Drawer } from "@/components/Drawer";
+import { useGroup } from "@/components/GroupProvider";
+import { InfoTip } from "@/components/InfoTip";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { ExceptionModal } from "@/components/schedule/ExceptionModal";
 import { MakeupModal } from "@/components/schedule/MakeupModal";
@@ -32,7 +35,6 @@ import {
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { computeDayCombo, type DayComboSummary } from "@/lib/attendance";
-import { formatExamTag } from "@/lib/exams";
 import {
   EXCEPTION_TYPE_CLASS,
   EXCEPTION_TYPE_LABEL,
@@ -106,7 +108,25 @@ type WeekExamEntry = {
   timestamp: number;
 };
 
+function formatRoomAndComponent(roomLabel: string, componentName: string): string {
+  const room = roomLabel.trim();
+  const comp = componentName.trim();
+  if (!comp) {
+    return room;
+  }
+  if (!room) {
+    return comp;
+  }
+  if (room.toLowerCase() === comp.toLowerCase()) {
+    return room;
+  }
+  return `${room} / ${comp}`;
+}
+
 export default function WeekPage() {
+  const { activeGroup, canEdit, canBroadcast } = useGroup();
+  const { copy, locale, formatExamTag: fmtTag } = useI18n();
+  const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -129,6 +149,10 @@ export default function WeekPage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -137,7 +161,7 @@ export default function WeekPage() {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
       const [schedule, attendanceLogs] = await Promise.all([
-        loadScheduleContext(supabase, user.id),
+        loadScheduleContext(supabase, user.id, groupId),
         loadAttendanceLogs(supabase, user.id)
       ]);
       setContext(schedule);
@@ -150,7 +174,7 @@ export default function WeekPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -285,13 +309,19 @@ export default function WeekPage() {
   const activeDayFc = dayCombos.get(activeSelectedDay)?.dayFc ?? false;
   const weekTitle =
     weekStart > semester.end_date
-      ? "After the semester"
+      ? copy.week.afterSemester
       : weekEnd < semester.start_date
-        ? "Before the semester"
-        : `Week ${Math.max(1, weekNumber)}`;
+        ? copy.week.beforeSemester
+        : `${copy.week.weekPrefix} ${Math.max(1, weekNumber)}`;
   const displayedOccurrences = showCancelled ? occurrences : occurrences.filter((occurrence) => !occurrence.isCancelled);
   const canMutate = online && Boolean(userId);
   const hasComponents = context.components.length > 0;
+  const editableComponents = canEdit
+    ? context.components
+    : context.components.filter((component) =>
+        context.subjects.some((subject) => subject.id === component.subject_id && subject.is_personal)
+      );
+  const canAddRecurringSlot = editableComponents.length > 0;
   const occurrencesByDate = new Map<string, EffectiveOccurrence[]>();
   for (const occurrence of displayedOccurrences) {
     const list = occurrencesByDate.get(occurrence.date);
@@ -316,7 +346,7 @@ export default function WeekPage() {
 
   function openOccurrence(occurrence: EffectiveOccurrence) {
     setSelectedOccurrence(occurrence);
-    setScope(occurrence.isPersonalException || occurrence.subjectIsPersonal ? "personal" : "group");
+    setScope(!canEdit || occurrence.isPersonalException || occurrence.subjectIsPersonal ? "personal" : "group");
   }
 
   function openSlotEditor(slot: ScheduleSlotRow | null) {
@@ -428,7 +458,8 @@ export default function WeekPage() {
   }
 
   function renderOccurrenceButton(occurrence: EffectiveOccurrence) {
-    const componentName = occurrence.componentLabel?.trim() || occurrence.componentKind;
+    const componentName = occurrence.componentLabel?.trim() || copy.componentKind[occurrence.componentKind];
+    const metaLine = formatRoomAndComponent(occurrence.roomLabel, componentName);
     return (
       <button
         key={occurrence.key}
@@ -447,12 +478,10 @@ export default function WeekPage() {
           {occurrence.startTime}–{occurrence.endTime}
         </p>
         <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{occurrence.subjectName}</p>
-        <p className="mt-1 truncate font-mono text-[10px] leading-4 text-text-muted">
-          {occurrence.roomLabel} / {componentName}
-        </p>
+        <p className="mt-1 truncate font-mono text-[10px] leading-4 text-text-muted">{metaLine}</p>
         {occurrence.exceptionType ? (
           <span className={cn("tag mt-2", EXCEPTION_TYPE_CLASS[occurrence.exceptionType])}>
-            {EXCEPTION_TYPE_LABEL[occurrence.exceptionType]}
+            {copy.exceptionType[occurrence.exceptionType]}
           </span>
         ) : null}
         {occurrence.isPersonalException ? (
@@ -467,16 +496,15 @@ export default function WeekPage() {
       <Link
         key={`exam:${entry.exam.id}`}
         href="/exams"
-        className="block w-full rounded-md border border-border bg-bg p-2.5 text-left transition-colors hover:bg-surface-hover"
-        style={{ borderLeftColor: "var(--accent)", borderLeftWidth: 3 }}
-        aria-label={`${entry.subject.name} exam, ${entry.time}, ${formatExamTag(entry.exam)}`}
+        className="exam-card-compact block w-full p-2.5 text-left transition-colors"
+        aria-label={`${entry.subject.name} exam, ${entry.time}, ${fmtTag(entry.exam)}`}
       >
-        <p className="font-mono text-[10px] leading-4 tabular-nums text-text-muted">{entry.time}</p>
+        <p className="font-mono text-[10px] leading-4 tabular-nums text-exam-ink">{entry.time}</p>
         <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{entry.subject.name}</p>
         <p className="mt-1 truncate font-mono text-[10px] leading-4 text-text-muted">
-          {entry.room?.code || "room TBD"} / exam
+          {entry.room?.code || copy.exams.roomTbd} / {copy.today.examOne}
         </p>
-        <span className="tag tag-square tone-accent mt-2">{formatExamTag(entry.exam)}</span>
+        <span className="tag tag-square tone-exam mt-2">{fmtTag(entry.exam)}</span>
       </Link>
     );
   }
@@ -512,10 +540,12 @@ export default function WeekPage() {
   const selectedIsCrossDayMoved = Boolean(
     selected && selectedException?.exception_type === "moved" && selectedException.target_date !== selected.date
   );
+  const selectedCanEditBase = Boolean(selected && (canEdit || selected.subjectIsPersonal));
+  const selectedCanEditMakeup = Boolean(selected && (canEdit || selected.isPersonalException || selected.subjectIsPersonal));
   const selectedCanRemove = Boolean(
     selected &&
       selectedException &&
-      (scope === "personal" ? selected.isPersonalException : !selected.isPersonalException)
+      (scope === "personal" ? selected.isPersonalException : !selected.isPersonalException && canEdit)
   );
   const selectedComponent = selected
     ? context.components.find((component) => component.id === selected.componentId) ?? null
@@ -530,18 +560,24 @@ export default function WeekPage() {
     <>
       <PageHeader
         index="02"
-        label="week"
+        label={copy.week.label}
         title={weekTitle}
-        description={`${formatWeekRange(weekStart, weekEnd)} · ${semester.name}`}
+        description={`${formatWeekRange(weekStart, weekEnd, locale)} / ${semester.name}`}
         compact
         meta={
           <div className="flex flex-wrap items-center gap-1.5">
             {examSessionActive ? (
-              <span className="tag tone-accent">exam session / sesiune</span>
+              <span className="tag tone-exam">{copy.today.examSessionTag}</span>
             ) : (
               <>
-                <span className="tag tone-accent">{parity} week</span>
-                {weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+                <span className="tag tone-accent">
+                  {parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
+                </span>
+                {weekNumber >= 1 ? (
+                  <span className="tag tone-muted">
+                    {copy.today.weekWord} {weekNumber}
+                  </span>
+                ) : null}
               </>
             )}
           </div>
@@ -603,17 +639,19 @@ export default function WeekPage() {
             <CalendarPlus size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Add make-up</span>
           </button>
-          <button
-            type="button"
-            className={buttonClass("primary", "sm")}
-            onClick={() => openSlotEditor(null)}
-            disabled={!canMutate || !hasComponents}
-            title={!hasComponents ? "Add a subject component first." : "Add recurring slot"}
-            aria-label="Add recurring slot"
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span className="hidden md:inline">Add recurring slot</span>
-          </button>
+          {canAddRecurringSlot ? (
+            <button
+              type="button"
+              className={buttonClass("primary", "sm")}
+              onClick={() => openSlotEditor(null)}
+              disabled={!canMutate}
+              title="Add recurring slot"
+              aria-label="Add recurring slot"
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span className="hidden md:inline">Add recurring slot</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -651,7 +689,9 @@ export default function WeekPage() {
                 )}
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-[10px] leading-none text-text-muted">{formatWeekdayShort(date)}</span>
+                  <span className="font-mono text-[10px] leading-none text-text-muted">
+                    {formatWeekdayShort(date, locale)}
+                  </span>
                   <span className="font-mono text-sm font-medium leading-none tabular-nums text-text">
                     {date.slice(8, 10)}
                   </span>
@@ -700,7 +740,7 @@ export default function WeekPage() {
                     : "border-border bg-surface text-text-muted hover:bg-surface-hover"
                 )}
               >
-                <span className="block font-mono text-[9px] leading-none">{formatWeekdayShort(date)}</span>
+                <span className="block font-mono text-[9px] leading-none">{formatWeekdayShort(date, locale)}</span>
                 <span
                   className={cn(
                     "mt-1.5 block font-mono text-sm font-medium leading-none tabular-nums",
@@ -724,12 +764,16 @@ export default function WeekPage() {
         <section className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay)}>
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div className="min-w-0">
-              <p className="eyebrow">{formatWeekdayLong(activeSelectedDay)}</p>
-              <p className="mt-1 text-sm font-medium leading-5 text-text">{formatDateLong(activeSelectedDay)}</p>
+              <p className="eyebrow">{formatWeekdayLong(activeSelectedDay, locale)}</p>
+              <p className="mt-1 text-sm font-medium leading-5 text-text">{formatDateLong(activeSelectedDay, locale)}</p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
-              {activeDayFc ? <span className="tag rank-fc">DAY FC</span> : null}
-              {activeSelectedDay === today ? <span className="tag tone-accent">today</span> : null}
+              {activeDayFc ? (
+                <InfoTip tip={copy.arcadeTips.dayFc} align="right">
+                  <span className="tag rank-fc">DAY FC</span>
+                </InfoTip>
+              ) : null}
+              {activeSelectedDay === today ? <span className="tag tone-accent">{copy.week.todayTag}</span> : null}
             </div>
           </div>
           {(() => {
@@ -780,9 +824,12 @@ export default function WeekPage() {
                   {selected.startTime}–{selected.endTime}
                 </span>
                 <MetaSlash />
-                <span>{selected.roomLabel}</span>
-                <MetaSlash />
-                <span>{selectedComponent ? componentDisplayName(selectedComponent) : selected.componentKind}</span>
+                <span>
+                  {formatRoomAndComponent(
+                    selected.roomLabel,
+                    selectedComponent ? componentDisplayName(selectedComponent) : copy.componentKind[selected.componentKind]
+                  )}
+                </span>
               </div>
               {selectedBreak ? (
                 <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">
@@ -797,24 +844,30 @@ export default function WeekPage() {
             {selected.source === "makeup" && selectedException ? (
               <div className="space-y-2 border-t border-border pt-4">
                 <p className="label">make-up session</p>
-                <button
-                  type="button"
-                  className={buttonClass("secondary", "md", "w-full")}
-                  onClick={() => openMakeupEditor(selectedException)}
-                  disabled={!canMutate}
-                >
-                  <Pencil size={15} aria-hidden="true" />
-                  Edit make-up
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass("danger", "md", "w-full")}
-                  onClick={() => requestRemoveException(selectedException, "makeup")}
-                  disabled={!canMutate}
-                >
-                  <Trash2 size={15} aria-hidden="true" />
-                  Remove make-up
-                </button>
+                {selectedCanEditMakeup ? (
+                  <>
+                    <button
+                      type="button"
+                      className={buttonClass("secondary", "md", "w-full")}
+                      onClick={() => openMakeupEditor(selectedException)}
+                      disabled={!canMutate}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                      Edit make-up
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonClass("danger", "md", "w-full")}
+                      onClick={() => requestRemoveException(selectedException, "makeup")}
+                      disabled={!canMutate}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                      Remove make-up
+                    </button>
+                  </>
+                ) : (
+                  <p className="hint">This is a group-wide make-up managed by an Editor or Șef de grupă.</p>
+                )}
               </div>
             ) : selectedIsCrossDayMoved && selectedException ? (
               <div className="space-y-2 border-t border-border pt-4">
@@ -823,7 +876,7 @@ export default function WeekPage() {
                   This session normally belongs to {formatDateLong(selectedException.target_date)}. Remove the move to put
                   it back, or edit the base slot.
                 </p>
-                {selectedSlot ? (
+                {selectedSlot && selectedCanEditBase ? (
                   <button
                     type="button"
                     className={buttonClass("secondary", "md", "w-full")}
@@ -855,17 +908,21 @@ export default function WeekPage() {
                       type="button"
                       aria-pressed={scope === "group"}
                       onClick={() => setScope("group")}
-                      disabled={selected.subjectIsPersonal}
+                      disabled={selected.subjectIsPersonal || !canEdit}
                       className={cn(
                         "min-h-12 rounded-md border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                        scope === "group" && !selected.subjectIsPersonal
+                        scope === "group" && !selected.subjectIsPersonal && canEdit
                           ? "border-accent bg-accent-soft text-text"
                           : "border-border text-text-muted hover:bg-surface-hover"
                       )}
                     >
                       <span className="block text-sm font-medium">Group-wide</span>
                       <span className="mt-0.5 block text-xs leading-5 text-text-muted">
-                        {selected.subjectIsPersonal ? "Not available on personal subjects" : "Everyone sees it"}
+                        {!canEdit
+                          ? "Editor / Șef de grupă only"
+                          : selected.subjectIsPersonal
+                            ? "Not available on personal subjects"
+                            : "Everyone sees it"}
                       </span>
                     </button>
                     <button
@@ -892,15 +949,17 @@ export default function WeekPage() {
 
                 <div className="space-y-2 border-t border-border pt-4">
                   <p className="label">this date only</p>
-                  <button
-                    type="button"
-                    className={buttonClass("secondary", "md", "w-full")}
-                    onClick={() => selectedSlot && openSlotEditor(selectedSlot)}
-                    disabled={!canMutate || !selectedSlot}
-                  >
-                    <Pencil size={15} aria-hidden="true" />
-                    Edit base slot
-                  </button>
+                  {selectedCanEditBase ? (
+                    <button
+                      type="button"
+                      className={buttonClass("secondary", "md", "w-full")}
+                      onClick={() => selectedSlot && openSlotEditor(selectedSlot)}
+                      disabled={!canMutate || !selectedSlot}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                      Edit base slot
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className={buttonClass("secondary", "md", "w-full")}
@@ -951,12 +1010,16 @@ export default function WeekPage() {
         </Drawer>
       ) : null}
 
-      {slotModal && userId ? (
+      {slotModal && userId && groupId ? (
         <SlotModal
           slot={slotModal.slot}
-          components={context.components}
+          components={editableComponents}
           subjects={context.subjects}
           rooms={context.rooms}
+          groupId={groupId}
+          canEditGroup={canEdit}
+          canBroadcast={canBroadcast}
+          seriesName={activeGroup?.series}
           userId={userId}
           defaultDay={isoDayOfWeek(activeSelectedDay)}
           onClose={() => setSlotModal(null)}
@@ -980,6 +1043,7 @@ export default function WeekPage() {
           components={context.components}
           subjects={context.subjects}
           rooms={context.rooms}
+          canEditGroup={canEdit}
           userId={userId}
           existing={makeupModal.exception}
           defaultDate={makeupModal.defaultDate}

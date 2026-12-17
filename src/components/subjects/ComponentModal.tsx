@@ -3,23 +3,35 @@
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import {
+  initialRoomInlineValue,
+  resolveInlineRoomId,
+  RoomInlineField,
+  type RoomInlineValue
+} from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { COMPONENT_KINDS, COMPONENT_KIND_LABEL } from "@/lib/labels";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { ComponentKind, SubjectComponentRow, SubjectRow } from "@/types/db";
+import type { ComponentKind, RoomRow, SubjectComponentRow, SubjectRow } from "@/types/db";
 import { componentFormSchema } from "@/lib/validation";
 
 export function ComponentModal({
   subject,
   component,
+  groupId,
+  rooms,
+  canEditGroup,
   userId,
   onClose,
   onSaved
 }: {
   subject: SubjectRow;
   component: SubjectComponentRow | null;
+  groupId: string;
+  rooms: RoomRow[];
+  canEditGroup: boolean;
   userId: string;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
@@ -34,6 +46,9 @@ export function ComponentModal({
       : String(component.bonus_threshold)
   );
   const [bonusNote, setBonusNote] = useState(component?.bonus_note ?? "");
+  const [roomValue, setRoomValue] = useState<RoomInlineValue>(() =>
+    initialRoomInlineValue(component?.default_room_id ?? subject.default_room_id, rooms)
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const online = useOnline();
@@ -58,6 +73,15 @@ export function ComponentModal({
     setSaving(true);
     try {
       const supabase = getSupabaseBrowserClient();
+      const defaultRoomId = canEditGroup
+        ? await resolveInlineRoomId(supabase, {
+            groupId,
+            userId,
+            value: roomValue,
+            rooms
+          })
+        : rooms.find((room) => room.code.trim().toUpperCase() === roomValue.code.trim().toUpperCase())?.id ?? null;
+
       if (component) {
         const { error } = await supabase
           .from("subject_components")
@@ -68,6 +92,7 @@ export function ComponentModal({
             total_possible: parsed.data.total_possible,
             bonus_threshold: parsed.data.bonus_threshold,
             bonus_note: parsed.data.bonus_note,
+            default_room_id: defaultRoomId,
             updated_by: userId
           })
           .eq("id", component.id);
@@ -84,6 +109,7 @@ export function ComponentModal({
           total_possible: parsed.data.total_possible,
           bonus_threshold: parsed.data.bonus_threshold,
           bonus_note: parsed.data.bonus_note,
+          default_room_id: defaultRoomId,
           updated_by: userId
         });
         if (error) {
@@ -157,6 +183,15 @@ export function ComponentModal({
             />
           </div>
         </div>
+
+        <RoomInlineField
+          label="default room code (optional)"
+          value={roomValue}
+          rooms={rooms}
+          onChange={setRoomValue}
+          disabled={saving}
+          canCreate={canEditGroup}
+        />
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>

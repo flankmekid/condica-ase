@@ -7,6 +7,9 @@ import { AlertTriangle, BookOpen, CalendarClock } from "lucide-react";
 import { AttendanceCard } from "@/components/attendance/AttendanceCard";
 import { AttendanceLogModal } from "@/components/attendance/LogModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useGroup } from "@/components/GroupProvider";
+import { InfoTip } from "@/components/InfoTip";
+import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -46,6 +49,9 @@ type ProofView = {
 };
 
 export default function AttendancePage() {
+  const { activeGroup } = useGroup();
+  const { copy } = useI18n();
+  const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -63,6 +69,10 @@ export default function AttendancePage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -71,7 +81,7 @@ export default function AttendancePage() {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
       const [schedule, entries] = await Promise.all([
-        loadScheduleContext(supabase, user.id),
+        loadScheduleContext(supabase, user.id, groupId),
         loadAttendanceLogs(supabase, user.id)
       ]);
       setContext(schedule);
@@ -84,7 +94,7 @@ export default function AttendancePage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -306,33 +316,53 @@ export default function AttendancePage() {
     <>
       <PageHeader
         index="03"
-        label="attendance"
-        title="Attendance"
-        description="A private ledger for the whole semester: what you have, what remains, your ranks, streaks, and how many skips the calendar can still absorb."
+        label={copy.attendance.label}
+        title={copy.attendance.title}
+        description={copy.attendance.description}
         meta={
           <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
             <span className="tag tone-muted">
               {componentCount} {componentCount === 1 ? "component" : "components"}
             </span>
-            <div className="grid w-full grid-cols-3 divide-x divide-border overflow-hidden rounded-md border border-border bg-surface font-mono sm:w-[318px]">
+            <div className="grid w-full grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface font-mono sm:w-[318px]">
               <div className="px-3 py-2">
-                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">overall rank</p>
-                <p className="text-sm font-semibold leading-5 text-accent-ink">{globalStats.rank}</p>
+                <InfoTip tip={copy.arcadeTips.overallRank} align="left">
+                  <div>
+                    <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">
+                      {copy.attendance.overallRank}
+                    </p>
+                    <p className="text-sm font-semibold leading-5 text-accent-ink">{globalStats.rank}</p>
+                  </div>
+                </InfoTip>
               </div>
               <div className="px-3 py-2">
-                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">fc subjects</p>
-                <p className="text-sm font-semibold leading-5 tabular-nums text-text">{globalStats.fcCount}</p>
+                <InfoTip tip={copy.arcadeTips.fcSubjects} align="center">
+                  <div>
+                    <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">
+                      {copy.attendance.fcSubjects}
+                    </p>
+                    <p className="text-sm font-semibold leading-5 tabular-nums text-text">{globalStats.fcCount}</p>
+                  </div>
+                </InfoTip>
               </div>
               <div className="px-3 py-2">
-                <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">best streak</p>
-                <p className="text-sm font-semibold leading-5 tabular-nums text-text">
-                  {globalStats.bestStreak > 0 ? `${globalStats.bestStreak}x` : "—"}
-                </p>
+                <InfoTip tip={copy.arcadeTips.bestStreak} align="right">
+                  <div>
+                    <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">
+                      {copy.attendance.bestStreak}
+                    </p>
+                    <p className="text-sm font-semibold leading-5 tabular-nums text-text">
+                      {globalStats.bestStreak > 0 ? `${globalStats.bestStreak}x` : "—"}
+                    </p>
+                  </div>
+                </InfoTip>
               </div>
             </div>
           </div>
         }
       />
+
+      <p className="mb-5 font-mono text-[11px] leading-5 text-text-muted">{copy.attendance.arcadeLegend}</p>
 
       {!online ? <p className="hint mb-4">Offline. Logging and catch-up edits are locked until the connection returns.</p> : null}
 

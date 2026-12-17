@@ -1,13 +1,15 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Award,
   Calculator,
   CalendarClock,
   GraduationCap,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Plus,
   Trash2
@@ -15,16 +17,22 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ExamModal } from "@/components/exams/ExamModal";
 import { GradeCalculatorDrawer } from "@/components/exams/GradeCalculatorDrawer";
+import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
+import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
   cn,
   EmptyState,
+  FormError,
   MetaSlash,
   PageHeader,
-  PageLoader
+  PageLoader,
+  Spinner
 } from "@/components/ui";
+import { personalGradeSchema } from "@/lib/validation";
 import { getErrorMessage } from "@/lib/errors";
 import {
   formatExamTag,
@@ -69,12 +77,216 @@ const GRADE_TONE_CLASS: Record<GradeTone, string> = {
   warning: "text-text-muted"
 };
 
+function MyGradeModal({
+  entry,
+  userId,
+  onClose,
+  onSaved
+}: {
+  entry: ExamEntry;
+  userId: string;
+  onClose: () => void;
+  onSaved: () => void | Promise<void>;
+}) {
+  const [grade, setGrade] = useState(
+    entry.exam.obtained_grade === null ? "" : String(entry.exam.obtained_grade)
+  );
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const online = useOnline();
+  const { notify } = useToast();
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    const parsed = personalGradeSchema.safeParse({ obtained_grade: grade });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message ?? "Enter a grade between 0 and 10.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      if (parsed.data.obtained_grade !== null) {
+        const { error } = await supabase.from("user_exam_grades").upsert(
+          {
+            user_id: userId,
+            exam_id: entry.exam.id,
+            obtained_grade: parsed.data.obtained_grade
+          },
+          { onConflict: "user_id,exam_id" }
+        );
+        if (error) {
+          throw new Error(error.message);
+        }
+        notify(`${entry.subject.name}: saved grade ${parsed.data.obtained_grade.toFixed(2)}.`);
+      } else {
+        const { error } = await supabase
+          .from("user_exam_grades")
+          .delete()
+          .eq("user_id", userId)
+          .eq("exam_id", entry.exam.id);
+        if (error) {
+          throw new Error(error.message);
+        }
+        notify(`${entry.subject.name}: grade cleared.`);
+      }
+      await onSaved();
+    } catch (saveError) {
+      setFormError(getErrorMessage(saveError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={() => {
+        if (!saving) {
+          onClose();
+        }
+      }}
+      title="My grade"
+      description={`${entry.subject.name} / ${formatExamTag(entry.exam)} — private to your account.`}
+      size="sm"
+      footer={
+        <>
+          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button type="submit" form="my-grade-form" className={buttonClass("primary")} disabled={saving || !online}>
+            {saving ? <Spinner size={15} /> : null}
+            Save grade
+          </button>
+        </>
+      }
+    >
+      <form id="my-grade-form" onSubmit={(event) => void handleSubmit(event)} className="space-y-3" noValidate>
+        <div>
+          <label htmlFor="my-grade-input" className="label">
+            obtained grade (0–10)
+          </label>
+          <input
+            id="my-grade-input"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={10}
+            step={0.01}
+            className="input font-mono text-lg tabular-nums"
+            value={grade}
+            onChange={(event) => setGrade(event.target.value)}
+            placeholder="Leave empty to clear"
+            data-autofocus
+            disabled={saving}
+          />
+          <p className="hint">Only you can see this grade. It feeds your pass math and Grade calculator.</p>
+        </div>
+        {formError ? <FormError message={formError} /> : null}
+      </form>
+    </Modal>
+  );
+}
+
+function ExamActionMenu({
+  subjectName,
+  online,
+  editLabel,
+  removeLabel,
+  onEdit,
+  onRemove
+}: {
+  subjectName: string;
+  online: boolean;
+  editLabel: string;
+  removeLabel: string;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function handleOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menuRef} className="relative sm:hidden">
+      <button
+        type="button"
+        className={buttonClass("ghost", "sm", "btn-icon")}
+        onClick={() => setOpen((current) => !current)}
+        disabled={!online}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More actions for ${subjectName}`}
+      >
+        <MoreHorizontal size={16} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-border bg-surface p-1 shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text"
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
+          >
+            <Pencil size={13} aria-hidden="true" />
+            {editLabel}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-status-danger-ink hover:bg-surface-hover"
+            onClick={() => {
+              setOpen(false);
+              onRemove();
+            }}
+          >
+            <Trash2 size={13} aria-hidden="true" />
+            {removeLabel}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ExamsPage() {
+  const { activeGroup, canEdit, canBroadcast } = useGroup();
+  const { copy, locale, formatExamTag: fmtTag } = useI18n();
+  const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalState, setModalState] = useState<ExamModalState | null>(null);
+  const [gradeTarget, setGradeTarget] = useState<ExamEntry | null>(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ExamEntry | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -83,6 +295,10 @@ export default function ExamsPage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -90,7 +306,7 @@ export default function ExamsPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const schedule = await loadScheduleContext(supabase, user.id);
+      const schedule = await loadScheduleContext(supabase, user.id, groupId);
       setContext(schedule);
       setUserId(user.id);
     } catch (loadError) {
@@ -100,7 +316,7 @@ export default function ExamsPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -285,47 +501,59 @@ export default function ExamsPage() {
         node: <span className={bursaClass}>{bursa.message}</span>
       });
     }
+    const hasRoomDetails = Boolean(room && (room.building || room.floor || room.address || room.notes));
+    const hasBodyDetails = hasRoomDetails || Boolean(entry.exam.notes);
+    const canModifyExam = canEdit || entry.subject.is_personal;
+
     return (
       <article
         key={entry.exam.id}
-        className={cn("panel p-4 sm:p-5", isPast ? "opacity-70" : "")}
-        style={isPast ? undefined : { borderLeftColor: entry.subject.color, borderLeftWidth: 3 }}
+        className={cn("exam-card p-4 sm:p-5", isPast ? "opacity-70" : "")}
       >
-        <div className="flex gap-4 sm:gap-5">
-          <div className="w-[64px] shrink-0 text-right font-mono tabular-nums">
+        <div className="flex gap-3.5 sm:gap-5">
+          <div className="w-[54px] shrink-0 text-right font-mono tabular-nums sm:w-[64px]">
             {isPast ? (
               <>
                 <p className="text-2xl font-semibold leading-none tracking-[-0.05em] text-text-muted">
                   {String(Math.abs(entry.days)).padStart(2, "0")}
                 </p>
                 <p className="mt-2 text-[10px] leading-none text-text-muted">
-                  {Math.abs(entry.days) === 1 ? "day ago" : "days ago"}
+                  {Math.abs(entry.days) === 1 ? copy.exams.dayAgo : copy.exams.daysAgo}
                 </p>
               </>
             ) : (
               <>
-                <p className={cn("text-4xl font-semibold leading-none tracking-[-0.06em]", toneClass)}>
+                <p className={cn("text-3xl font-semibold leading-none tracking-[-0.06em] sm:text-4xl", toneClass)}>
                   {String(entry.days).padStart(2, "0")}
                 </p>
-                <p className="mt-2 text-[10px] leading-none text-text-muted">{entry.days === 1 ? "day" : "days"}</p>
+                <p className="mt-2 text-[10px] leading-none text-text-muted">
+                  {entry.days === 1 ? copy.exams.dayOne : copy.exams.dayMany}
+                </p>
               </>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <span className="tag tag-square tone-accent">{formatExamTag(entry.exam)}</span>
-                <h2 className="mt-2 text-lg font-semibold leading-tight tracking-[-0.025em] text-text">
-                  {entry.subject.name}
-                </h2>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <span className="tag tag-square tone-exam">{fmtTag(entry.exam)}</span>
+                <div className="mt-2 flex items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: entry.subject.color }}
+                    aria-hidden="true"
+                  />
+                  <h2 className="min-w-0 text-lg font-semibold leading-tight tracking-[-0.025em] text-text">
+                    {entry.subject.name}
+                  </h2>
+                </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
-                  <span>{formatDateMedium(entry.date)}</span>
+                  <span>{formatDateMedium(entry.date, locale)}</span>
                   <MetaSlash />
                   <span>{entry.time}</span>
                   <MetaSlash />
                   <span className="inline-flex items-center gap-1">
                     <MapPin size={11} aria-hidden="true" />
-                    {room?.code || "room TBD"}
+                    {room?.code || copy.exams.roomTbd}
                   </span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5">
@@ -333,7 +561,7 @@ export default function ExamsPage() {
                     <Fragment key={part.key}>
                       {index > 0 ? (
                         <span className="text-text-muted" aria-hidden="true">
-                          ·
+                          /
                         </span>
                       ) : null}
                       {part.node}
@@ -353,54 +581,84 @@ export default function ExamsPage() {
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className={buttonClass("ghost", "sm", "btn-icon")}
-                  onClick={() => openEdit(entry.exam)}
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => setGradeTarget(entry)}
                   disabled={!online}
-                  aria-label={`Edit exam for ${entry.subject.name}`}
+                  aria-label={`Set my grade for ${entry.subject.name}`}
                 >
-                  <Pencil size={15} aria-hidden="true" />
+                  <Award size={13} aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {entry.exam.obtained_grade !== null ? formatGrade(entry.exam.obtained_grade) : copy.exams.myGrade}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  className={buttonClass("ghost", "sm", "btn-icon")}
-                  onClick={() => setRemoveTarget(entry)}
-                  disabled={!online}
-                  aria-label={`Remove exam for ${entry.subject.name}`}
-                >
-                  <Trash2 size={15} aria-hidden="true" />
-                </button>
+                {canModifyExam ? (
+                  <>
+                    <div className="hidden items-center gap-1 sm:flex">
+                      <button
+                        type="button"
+                        className={buttonClass("ghost", "sm", "btn-icon")}
+                        onClick={() => openEdit(entry.exam)}
+                        disabled={!online}
+                        aria-label={`Edit exam for ${entry.subject.name}`}
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonClass("ghost", "sm", "btn-icon")}
+                        onClick={() => setRemoveTarget(entry)}
+                        disabled={!online}
+                        aria-label={`Remove exam for ${entry.subject.name}`}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <ExamActionMenu
+                      subjectName={entry.subject.name}
+                      online={online}
+                      editLabel={copy.exams.editExam}
+                      removeLabel={copy.exams.removeExam}
+                      onEdit={() => openEdit(entry.exam)}
+                      onRemove={() => setRemoveTarget(entry)}
+                    />
+                  </>
+                ) : null}
               </div>
             </div>
 
-            <div className="mt-4 border-t border-border pt-4 text-sm leading-6 text-text-secondary">
-              {room ? (
-                <p>
-                  {room.building ? `${room.building} · ` : ""}
-                  {room.floor ? `floor ${room.floor}` : "floor not set"}
-                  {room.address ? ` · ${room.address}` : ""}
-                </p>
-              ) : (
-                <p className="text-text-muted">No room attached yet.</p>
-              )}
-              {room?.notes ? <p className="mt-1 text-xs leading-5 text-text-muted">{room.notes}</p> : null}
-              {entry.exam.notes ? (
-                <p className="mt-2 border-l border-border pl-3 text-sm leading-6 text-text-secondary">
-                  {entry.exam.notes}
-                </p>
-              ) : null}
-            </div>
+            {hasBodyDetails ? (
+              <div className="mt-4 border-t border-exam-border pt-3.5 text-sm leading-6 text-text-secondary">
+                {room && (room.building || room.floor || room.address) ? (
+                  <p>
+                    {[room.building, room.floor ? `floor ${room.floor}` : null, room.address]
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </p>
+                ) : null}
+                {room?.notes ? <p className="mt-1 text-xs leading-5 text-text-muted">{room.notes}</p> : null}
+                {entry.exam.notes ? (
+                  <p className="mt-2 border-l border-exam-border pl-3 text-sm leading-6 text-text-secondary">
+                    {entry.exam.notes}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {!isPast ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
                   className={cn(
                     "tag",
-                    entry.days <= 2 ? "tone-danger" : entry.days <= 7 ? "tone-warn" : "tone-track"
+                    entry.days <= 2 ? "tone-danger" : entry.days <= 7 ? "tone-warn" : "tone-exam"
                   )}
                 >
-                  {entry.days === 0 ? "today" : entry.days === 1 ? "tomorrow" : `in ${entry.days} days`}
+                  {entry.days === 0
+                    ? copy.exams.today
+                    : entry.days === 1
+                      ? copy.exams.tomorrow
+                      : copy.exams.inDays(entry.days)}
                 </span>
-                <span className="meta">updated {formatTimestamp(entry.exam.updated_at)}</span>
+                <span className="meta">updated {formatTimestamp(entry.exam.updated_at, undefined, locale)}</span>
               </div>
             ) : null}
           </div>
@@ -413,20 +671,20 @@ export default function ExamsPage() {
     <>
       <PageHeader
         index="04"
-        label="exams"
-        title="Sesiune"
-        description="Every exam in one chronological line, with type, weight, passing math, and a credit-weighted projection."
+        label={copy.exams.label}
+        title={copy.exams.title}
+        description={copy.exams.description}
         meta={
           upcomingExams.length > 0 ? (
-            <span className="tag tone-accent">
+            <span className="tag tone-exam">
               {upcomingExams[0].days === 0
-                ? "next exam today"
+                ? copy.exams.nextExamToday
                 : upcomingExams[0].days === 1
-                  ? "next exam tomorrow"
-                  : `next exam in ${upcomingExams[0].days} days`}
+                  ? copy.exams.nextExamTomorrow
+                  : copy.exams.nextExamInDays(upcomingExams[0].days)}
             </span>
           ) : (
-            <span className="tag tone-muted">nothing upcoming</span>
+            <span className="tag tone-muted">{copy.exams.nothingUpcoming}</span>
           )
         }
         actions={
@@ -437,18 +695,20 @@ export default function ExamsPage() {
               onClick={() => setCalculatorOpen(true)}
             >
               <Calculator size={16} aria-hidden="true" />
-              Grade calculator
+              {copy.exams.gradeCalculator}
             </button>
-            <button
-              type="button"
-              className={buttonClass("primary")}
-              onClick={openAdd}
-              disabled={!online || context.subjects.length === 0}
-              title={context.subjects.length === 0 ? "Add a subject first." : undefined}
-            >
-              <Plus size={16} aria-hidden="true" />
-              Add exam
-            </button>
+            {canEdit || context.subjects.some((subject) => subject.is_personal) ? (
+              <button
+                type="button"
+                className={buttonClass("primary")}
+                onClick={openAdd}
+                disabled={!online || context.subjects.length === 0}
+                title={context.subjects.length === 0 ? "Add a subject first." : undefined}
+              >
+                <Plus size={16} aria-hidden="true" />
+                {copy.exams.addExam}
+              </button>
+            ) : null}
           </>
         }
       />
@@ -521,15 +781,31 @@ export default function ExamsPage() {
         </div>
       )}
 
-      {modalState && userId ? (
+      {modalState && userId && groupId ? (
         <ExamModal
           exam={modalState.exam}
-          subjects={context.subjects}
+          subjects={canEdit ? context.subjects : context.subjects.filter((subject) => subject.is_personal)}
           rooms={context.rooms}
+          groupId={groupId}
+          canEditGroup={canEdit}
+          canBroadcast={canBroadcast}
+          seriesName={activeGroup?.series}
           userId={userId}
           onClose={() => setModalState(null)}
           onSaved={async () => {
             setModalState(null);
+            await load(true);
+          }}
+        />
+      ) : null}
+
+      {gradeTarget && userId ? (
+        <MyGradeModal
+          entry={gradeTarget}
+          userId={userId}
+          onClose={() => setGradeTarget(null)}
+          onSaved={async () => {
+            setGradeTarget(null);
             await load(true);
           }}
         />

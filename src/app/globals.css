@@ -9,7 +9,7 @@
   --violet: #7f6ea6;
   --violet-soft: rgba(127, 110, 166, 0.14);
   --silver: #e2e3ea;
-  --muted: #8a8c99;
+  --muted: #a8aab8;
   --chalk: #f7f7fa;
 
   --bg: var(--void);
@@ -26,6 +26,11 @@
   --status-track: #7f9ab8;
   --status-warn: #c9a86a;
   --status-danger: #b86b7a;
+
+  --exam: #c46477;
+  --exam-border: rgba(196, 100, 119, 0.42);
+  --exam-soft: rgba(196, 100, 119, 0.09);
+  --exam-ink: #e59ba9;
 
   --accent-ink: #b6a8d6;
   --status-safe-ink: #96bfa8;
@@ -45,10 +50,14 @@
   --border: #d8d9e2;
   --text: #050507;
   --text-secondary: #2a2b36;
-  --text-muted: #5c5e6b;
+  --text-muted: #505260;
   --accent: #66558c;
   --accent-soft: rgba(102, 85, 140, 0.12);
   --accent-ink: #5d4d85;
+  --exam: #a84257;
+  --exam-border: rgba(168, 66, 87, 0.35);
+  --exam-soft: rgba(168, 66, 87, 0.07);
+  --exam-ink: #8f2d42;
   --status-safe-ink: #2f6a50;
   --status-track-ink: #355c80;
   --status-warn-ink: #76571d;
@@ -415,6 +424,30 @@ input[type="checkbox"] {
   color: var(--status-danger-ink);
 }
 
+.tone-exam {
+  border-color: var(--exam-border);
+  background: color-mix(in srgb, var(--exam) 16%, transparent);
+  color: var(--exam-ink);
+}
+
+.exam-card {
+  background: color-mix(in srgb, var(--exam) 8%, var(--surface));
+  border: 1px solid var(--exam-border);
+  border-left: 3px solid var(--exam);
+  border-radius: 8px;
+}
+
+.exam-card-compact {
+  background: color-mix(in srgb, var(--exam) 9%, var(--bg));
+  border: 1px solid var(--exam-border);
+  border-left: 3px solid var(--exam);
+  border-radius: 6px;
+}
+
+.exam-card-compact:hover {
+  background: color-mix(in srgb, var(--exam) 15%, var(--bg));
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -448,21 +481,27 @@ input[type="checkbox"] {
 }
 
 .chip-active-safe {
-  border-color: color-mix(in srgb, var(--status-safe) 50%, transparent);
-  background: color-mix(in srgb, var(--status-safe) 14%, transparent);
-  color: var(--status-safe-ink);
+  border-color: color-mix(in srgb, var(--status-safe) 82%, transparent);
+  background: color-mix(in srgb, var(--status-safe) 26%, transparent);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-safe) 35%, transparent);
 }
 
 .chip-active-danger {
-  border-color: color-mix(in srgb, var(--status-danger) 50%, transparent);
-  background: color-mix(in srgb, var(--status-danger) 14%, transparent);
-  color: var(--status-danger-ink);
+  border-color: color-mix(in srgb, var(--status-danger) 82%, transparent);
+  background: color-mix(in srgb, var(--status-danger) 26%, transparent);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-danger) 35%, transparent);
 }
 
 .chip-active-warn {
-  border-color: color-mix(in srgb, var(--status-warn) 50%, transparent);
-  background: color-mix(in srgb, var(--status-warn) 14%, transparent);
-  color: var(--status-warn-ink);
+  border-color: color-mix(in srgb, var(--status-warn) 82%, transparent);
+  background: color-mix(in srgb, var(--status-warn) 26%, transparent);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warn) 35%, transparent);
 }
 
 .occurrence-cancelled {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -22,6 +23,7 @@ export function MakeupModal({
   components,
   subjects,
   rooms,
+  canEditGroup = true,
   userId,
   existing,
   defaultDate,
@@ -31,6 +33,7 @@ export function MakeupModal({
   components: SubjectComponentRow[];
   subjects: SubjectRow[];
   rooms: RoomRow[];
+  canEditGroup?: boolean;
   userId: string;
   existing: ScheduleExceptionRow | null;
   defaultDate: string;
@@ -59,7 +62,7 @@ export function MakeupModal({
   const [roomFallback, setRoomFallback] = useState(existing?.new_room_label_fallback ?? "");
   const [reason, setReason] = useState(existing?.reason ?? "");
   const [scope, setScope] = useState<OverrideScope>(
-    existing ? (existing.owner_id ? "personal" : "group") : "group"
+    existing ? (existing.owner_id ? "personal" : "group") : canEditGroup ? "group" : "personal"
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -73,7 +76,7 @@ export function MakeupModal({
     ? existing.owner_id
       ? "personal"
       : "group"
-    : isPersonalSubject
+    : !canEditGroup || isPersonalSubject
       ? "personal"
       : scope;
 
@@ -180,12 +183,10 @@ export function MakeupModal({
             <label htmlFor="makeup-date" className="label">
               date
             </label>
-            <input
+            <DateInput
               id="makeup-date"
-              type="date"
-              className="input"
               value={targetDate}
-              onChange={(event) => setTargetDate(event.target.value)}
+              onChange={setTargetDate}
               disabled={saving}
               required
             />
@@ -264,7 +265,7 @@ export function MakeupModal({
               type="button"
               aria-pressed={displayScope === "group"}
               onClick={() => setScope("group")}
-              disabled={Boolean(existing) || saving || isPersonalSubject}
+              disabled={Boolean(existing) || saving || isPersonalSubject || !canEditGroup}
               className={cn(
                 "rounded-md border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                 displayScope === "group"
@@ -274,7 +275,11 @@ export function MakeupModal({
             >
               <span className="block text-sm font-medium">Group-wide</span>
               <span className="mt-0.5 block text-xs leading-5 text-text-muted">
-                {isPersonalSubject ? "Not available on personal subjects" : "Everyone sees the make-up"}
+                {!canEditGroup
+                  ? "Editor / Șef de grupă only"
+                  : isPersonalSubject
+                    ? "Not available on personal subjects"
+                    : "Everyone sees the make-up"}
               </span>
             </button>
             <button

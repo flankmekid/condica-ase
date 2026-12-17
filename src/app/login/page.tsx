@@ -194,7 +194,7 @@ function LoginView() {
       <section className="flex min-h-dvh flex-col px-5 py-6 sm:px-10 lg:px-14 lg:py-12 xl:px-20">
         <div className="flex items-center gap-2.5 lg:hidden">
           <BrandMark size={30} knockout="var(--bg)" />
-          <BrandWordmark primary="condica" size="sm" />
+          <BrandWordmark primary="apocrypha" size="sm" />
         </div>
 
         <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-12 lg:py-8">
@@ -202,9 +202,10 @@ function LoginView() {
             <span className="index">01</span>
             <span>sign in</span>
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-text">Open your condica.</h2>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-text">Open apocrypha / ase.</h2>
           <p className="mt-2 text-sm leading-6 text-text-muted">
-            Use your ASE student account. Access is limited to the addresses on this group&apos;s allowlist.
+            Sign in with any <code className="font-mono text-xs text-text-secondary">@stud.ase.ro</code> account to join
+            or create your ASE group.
           </p>
 
           {visibleError ? (

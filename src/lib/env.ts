@@ -32,5 +32,11 @@ export function getAppUrl(): string {
 
 export function getGroupLabel(): string {
   const configured = (process.env.NEXT_PUBLIC_GROUP_LABEL ?? "").trim();
-  return configured || "CSIE · Seria A · Grupa 1000";
+  const raw = configured || "CSIE / Seria F / 1025";
+  return raw
+    .split(/::|·|\//)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => part.replace(/^grupa\s+/i, ""))
+    .join(" / ");
 }

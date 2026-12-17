@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 import { Target } from "lucide-react";
 import { Drawer } from "@/components/Drawer";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import { cn } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  formatExamTag,
   projectedSubjectGrade,
   subjectCreditWeight,
   summarizeSubjectGrades
@@ -42,6 +42,7 @@ export function GradeCalculatorDrawer({
 }) {
   const [simulations, setSimulations] = useState<Record<string, number>>(() => initialSimulations(exams));
   const [busySubjectId, setBusySubjectId] = useState<string | null>(null);
+  const { copy, formatExamTag: fmtTag } = useI18n();
   const online = useOnline();
   const { notify } = useToast();
 
@@ -92,14 +93,15 @@ export function GradeCalculatorDrawer({
     setBusySubjectId(subject.id);
     try {
       const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase
-        .from("subjects")
-        .update({
+      const { error } = await supabase.from("user_subject_prefs").upsert(
+        {
+          user_id: userId,
+          subject_id: subject.id,
           bursa_enabled: parsed.data.bursa_enabled,
-          bursa_target: parsed.data.bursa_target,
-          updated_by: userId
-        })
-        .eq("id", subject.id);
+          bursa_target: parsed.data.bursa_target
+        },
+        { onConflict: "user_id,subject_id" }
+      );
       if (error) {
         throw new Error(error.message);
       }
@@ -130,13 +132,15 @@ export function GradeCalculatorDrawer({
     setBusySubjectId(subject.id);
     try {
       const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase
-        .from("subjects")
-        .update({
-          bursa_target: parsed.data.bursa_target,
-          updated_by: userId
-        })
-        .eq("id", subject.id);
+      const { error } = await supabase.from("user_subject_prefs").upsert(
+        {
+          user_id: userId,
+          subject_id: subject.id,
+          bursa_enabled: subject.bursa_enabled,
+          bursa_target: parsed.data.bursa_target
+        },
+        { onConflict: "user_id,subject_id" }
+      );
       if (error) {
         throw new Error(error.message);
       }
@@ -152,17 +156,17 @@ export function GradeCalculatorDrawer({
   }
 
   return (
-    <Drawer open onClose={onClose} eyebrow="calculator de medie" title="Grade calculator">
+    <Drawer open onClose={onClose} eyebrow={copy.calculator.eyebrow} title={copy.calculator.title}>
       <div className="space-y-4">
         <section className="rounded-lg border border-border bg-bg p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="eyebrow">projected avg</p>
+              <p className="eyebrow">{copy.calculator.projectedAvg}</p>
               <p className="mt-2 font-mono text-4xl font-semibold leading-none tracking-[-0.05em] text-text">
                 {projectedAverage === null ? "—" : projectedAverage.toFixed(2)}
               </p>
             </div>
-            <span className="tag tone-accent">credit-weighted</span>
+            <span className="tag tone-accent">{copy.calculator.creditWeighted}</span>
           </div>
           <p className="mt-3 text-xs leading-5 text-text-muted">
             {projectedRows.length} of {rows.length} subjects have a projected grade. ECTS credits weight the average;
@@ -219,10 +223,15 @@ export function GradeCalculatorDrawer({
                       disabled={!online || busySubjectId !== null}
                     >
                       <Target size={13} aria-hidden="true" />
-                      Bursă {row.subject.bursa_enabled ? "on" : "off"}
+                      {copy.calculator.bursaWord} {row.subject.bursa_enabled ? copy.calculator.on : copy.calculator.off}
                     </button>
-                    <label className="flex min-h-11 items-center gap-2">
-                      <span className="font-mono text-[10px] uppercase text-text-muted">target</span>
+                    <label
+                      className={cn(
+                        "flex min-h-11 items-center gap-2 transition-opacity duration-150",
+                        row.subject.bursa_enabled ? "opacity-100" : "opacity-30"
+                      )}
+                    >
+                      <span className="font-mono text-[10px] uppercase text-text-muted">{copy.calculator.target}</span>
                       <input
                         key={`${row.subject.id}:${row.subject.bursa_target}:${row.subject.bursa_enabled}`}
                         type="number"
@@ -253,10 +262,10 @@ export function GradeCalculatorDrawer({
 
                   {row.exams.length === 0 ? (
                     <p className="mt-3 rounded-md border border-dashed border-border px-3 py-2 font-mono text-[10px] leading-4 text-text-muted">
-                      no exams scheduled
+                      {copy.calculator.noExams}
                     </p>
                   ) : ungraded.length === 0 ? (
-                    <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">all exams graded</p>
+                    <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">{copy.calculator.allGraded}</p>
                   ) : (
                     <div className="mt-3 space-y-3">
                       {ungraded.map((exam) => {
@@ -265,7 +274,7 @@ export function GradeCalculatorDrawer({
                           return (
                             <div key={exam.id} className="flex items-center justify-between gap-2">
                               <span className="font-mono text-[10px] leading-5 text-text-muted">
-                                {formatExamTag(exam)}
+                                {fmtTag(exam)}
                               </span>
                               <span className="tag tone-warn">weight missing</span>
                             </div>
@@ -275,7 +284,7 @@ export function GradeCalculatorDrawer({
                           <div key={exam.id}>
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-mono text-[10px] leading-5 text-text-muted">
-                                {formatExamTag(exam)}
+                                {fmtTag(exam)}
                               </span>
                               <span className="font-mono text-xs font-semibold tabular-nums text-accent-ink">
                                 {value.toFixed(2)}
@@ -290,7 +299,7 @@ export function GradeCalculatorDrawer({
                                 value={value}
                                 onChange={(event) => updateSimulation(exam.id, Number(event.target.value))}
                                 className="h-2 w-full cursor-pointer accent-accent"
-                                aria-label={`Simulated grade for ${formatExamTag(exam)}`}
+                                aria-label={`Simulated grade for ${fmtTag(exam)}`}
                               />
                               <input
                                 type="number"
@@ -301,7 +310,7 @@ export function GradeCalculatorDrawer({
                                 value={value}
                                 onChange={(event) => updateSimulation(exam.id, Number(event.target.value))}
                                 className="input w-20 shrink-0 px-2 text-right font-mono tabular-nums"
-                                aria-label={`Simulated grade input for ${formatExamTag(exam)}`}
+                                aria-label={`Simulated grade input for ${fmtTag(exam)}`}
                               />
                             </div>
                           </div>

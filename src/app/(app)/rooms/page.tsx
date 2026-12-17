@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Building2, Pencil, Plus, Search } from "lucide-react";
+import { useGroup } from "@/components/GroupProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -38,6 +39,8 @@ const emptyForm: RoomFormState = {
 };
 
 export default function RoomsPage() {
+  const { activeGroup, canEdit } = useGroup();
+  const groupId = activeGroup?.id ?? null;
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,10 @@ export default function RoomsPage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -59,7 +66,7 @@ export default function RoomsPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const roomRows = await loadRooms(supabase);
+      const roomRows = await loadRooms(supabase, groupId);
       setUserId(user.id);
       setRooms(roomRows);
     } catch (loadError) {
@@ -69,7 +76,7 @@ export default function RoomsPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -140,9 +147,12 @@ export default function RoomsPage() {
         }
         notify(`${parsed.data.code} updated.`);
       } else {
+        if (!groupId) {
+          throw new Error("No active group selected.");
+        }
         const { error: insertError } = await supabase
           .from("rooms")
-          .insert({ ...parsed.data, updated_by: userId });
+          .insert({ ...parsed.data, group_id: groupId, updated_by: userId });
         if (insertError) {
           throw new Error(insertError.message);
         }
@@ -182,10 +192,12 @@ export default function RoomsPage() {
         title="Rooms"
         description="Where the group actually meets. Keep codes, buildings, and the useful notes straight."
         actions={
-          <button type="button" className={buttonClass("primary")} onClick={openCreate} disabled={!online}>
-            <Plus size={16} aria-hidden="true" />
-            New room
-          </button>
+          canEdit ? (
+            <button type="button" className={buttonClass("primary")} onClick={openCreate} disabled={!online}>
+              <Plus size={16} aria-hidden="true" />
+              New room
+            </button>
+          ) : undefined
         }
       />
 
@@ -222,10 +234,12 @@ export default function RoomsPage() {
           title="No rooms yet."
           description="Add the rooms the group uses most. Schedule slots and exams can then point to them."
         >
-          <button type="button" className={buttonClass("secondary")} onClick={openCreate} disabled={!online}>
-            <Plus size={16} aria-hidden="true" />
-            Add the first room
-          </button>
+          {canEdit ? (
+            <button type="button" className={buttonClass("secondary")} onClick={openCreate} disabled={!online}>
+              <Plus size={16} aria-hidden="true" />
+              Add the first room
+            </button>
+          ) : null}
         </EmptyState>
       ) : filteredRooms.length === 0 ? (
         <EmptyState
@@ -252,15 +266,17 @@ export default function RoomsPage() {
                     <span>{room.floor ? `floor ${room.floor}` : "floor not set"}</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className={buttonClass("ghost", "sm", "btn-icon shrink-0")}
-                  onClick={() => openEdit(room)}
-                  disabled={!online}
-                  aria-label={`Edit room ${room.code}`}
-                >
-                  <Pencil size={15} aria-hidden="true" />
-                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    className={buttonClass("ghost", "sm", "btn-icon shrink-0")}
+                    onClick={() => openEdit(room)}
+                    disabled={!online}
+                    aria-label={`Edit room ${room.code}`}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
               {room.address ? <p className="mt-4 text-sm leading-6 text-text-secondary">{room.address}</p> : null}
               {room.notes ? (

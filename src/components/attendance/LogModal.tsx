@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -167,12 +168,10 @@ export function AttendanceLogModal({
             <label htmlFor="log-modal-date" className="label">
               session date
             </label>
-            <input
+            <DateInput
               id="log-modal-date"
-              type="date"
-              className="input"
               value={sessionDate}
-              onChange={(event) => setSessionDate(event.target.value)}
+              onChange={setSessionDate}
               disabled={saving}
               required
             />

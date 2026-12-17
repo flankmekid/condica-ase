@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Moon, Save, Sun, SunMoon, UserRound } from "lucide-react";
+import { Languages, Moon, Save, Sun, SunMoon, UserRound } from "lucide-react";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
+import type { LanguageMode } from "@/lib/i18n";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
@@ -20,6 +22,7 @@ export function SettingsProfile() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const { mode: langMode, setMode: setLangMode, copy } = useI18n();
   const online = useOnline();
   const { notify } = useToast();
 
@@ -195,6 +198,39 @@ export function SettingsProfile() {
         <p className="hint mt-3">
           The theme is stored on this device only and applied before the page paints.
         </p>
+
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="label flex items-center gap-1.5">
+            <Languages size={12} aria-hidden="true" />
+            {copy.settings.language}
+          </p>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label={copy.settings.language}>
+            {(
+              [
+                { value: "hybrid", title: copy.settings.langHybrid, sub: copy.settings.langHybridSub },
+                { value: "en", title: copy.settings.langEn, sub: copy.settings.langEnSub },
+                { value: "ro", title: copy.settings.langRo, sub: copy.settings.langRoSub }
+              ] as Array<{ value: LanguageMode; title: string; sub: string }>
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={langMode === option.value}
+                className={cn(
+                  "flex min-h-16 flex-col items-start justify-between rounded-md border p-2.5 text-left transition-colors",
+                  langMode === option.value
+                    ? "border-accent bg-accent-soft text-text"
+                    : "border-border text-text-muted hover:bg-surface-hover hover:text-text"
+                )}
+                onClick={() => setLangMode(option.value)}
+              >
+                <span className="text-xs font-semibold leading-4">{option.title}</span>
+                <span className="mt-1 font-mono text-[10px] leading-3 text-text-muted">{option.sub}</span>
+              </button>
+            ))}
+          </div>
+          <p className="hint mt-2.5">{copy.settings.languageHint}</p>
+        </div>
       </SettingsSection>
     </div>
   );

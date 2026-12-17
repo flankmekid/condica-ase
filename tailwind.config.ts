@@ -22,7 +22,11 @@ const config: Config = {
         "status-safe-ink": "var(--status-safe-ink)",
         "status-track-ink": "var(--status-track-ink)",
         "status-warn-ink": "var(--status-warn-ink)",
-        "status-danger-ink": "var(--status-danger-ink)"
+        "status-danger-ink": "var(--status-danger-ink)",
+        exam: "var(--exam)",
+        "exam-border": "var(--exam-border)",
+        "exam-soft": "var(--exam-soft)",
+        "exam-ink": "var(--exam-ink)"
       },
       fontFamily: {
         sans: ["var(--font-sans)", "sans-serif"],

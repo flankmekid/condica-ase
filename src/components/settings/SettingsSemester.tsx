@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CalendarRange, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DateInput } from "@/components/DateInput";
+import { useGroup } from "@/components/GroupProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -16,11 +18,13 @@ import type { SemesterBreakRow, SemesterRow } from "@/types/db";
 import { semesterActiveSchema, semesterBreakFormSchema, semesterFormSchema } from "@/lib/validation";
 
 function SemesterFormModal({
+  groupId,
   semester,
   hasActive,
   onClose,
   onSaved
 }: {
+  groupId: string;
   semester: SemesterRow | null;
   hasActive: boolean;
   onClose: () => void;
@@ -79,6 +83,7 @@ function SemesterFormModal({
           const { data: previous, error: previousError } = await supabase
             .from("semesters")
             .select("id")
+            .eq("group_id", groupId)
             .eq("is_active", true)
             .limit(1)
             .maybeSingle();
@@ -97,7 +102,7 @@ function SemesterFormModal({
             }
           }
         }
-        const { error } = await supabase.from("semesters").insert(parsed.data);
+        const { error } = await supabase.from("semesters").insert({ ...parsed.data, group_id: groupId });
         if (error) {
           if (previousActiveId) {
             await supabase
@@ -165,12 +170,10 @@ function SemesterFormModal({
             <label htmlFor="semester-start" className="label">
               first day
             </label>
-            <input
+            <DateInput
               id="semester-start"
-              type="date"
-              className="input"
               value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
+              onChange={setStartDate}
               disabled={saving}
               required
             />
@@ -179,12 +182,10 @@ function SemesterFormModal({
             <label htmlFor="semester-end" className="label">
               last day
             </label>
-            <input
+            <DateInput
               id="semester-end"
-              type="date"
-              className="input"
               value={endDate}
-              onChange={(event) => setEndDate(event.target.value)}
+              onChange={setEndDate}
               disabled={saving}
               required
             />
@@ -195,12 +196,10 @@ function SemesterFormModal({
             <label htmlFor="semester-exam-start" className="label">
               exam session starts
             </label>
-            <input
+            <DateInput
               id="semester-exam-start"
-              type="date"
-              className="input"
               value={examSessionStart}
-              onChange={(event) => setExamSessionStart(event.target.value)}
+              onChange={setExamSessionStart}
               disabled={saving}
             />
           </div>
@@ -208,12 +207,10 @@ function SemesterFormModal({
             <label htmlFor="semester-exam-end" className="label">
               exam session ends
             </label>
-            <input
+            <DateInput
               id="semester-exam-end"
-              type="date"
-              className="input"
               value={examSessionEnd}
-              onChange={(event) => setExamSessionEnd(event.target.value)}
+              onChange={setExamSessionEnd}
               disabled={saving}
             />
           </div>
@@ -357,12 +354,10 @@ function BreakFormModal({
             <label htmlFor="break-start" className="label">
               first day
             </label>
-            <input
+            <DateInput
               id="break-start"
-              type="date"
-              className="input"
               value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
+              onChange={setStartDate}
               disabled={saving}
               required
             />
@@ -371,12 +366,10 @@ function BreakFormModal({
             <label htmlFor="break-end" className="label">
               last day
             </label>
-            <input
+            <DateInput
               id="break-end"
-              type="date"
-              className="input"
               value={endDate}
-              onChange={(event) => setEndDate(event.target.value)}
+              onChange={setEndDate}
               disabled={saving}
               required
             />
@@ -392,6 +385,8 @@ function BreakFormModal({
 }
 
 export function SettingsSemester() {
+  const { activeGroup, canEdit } = useGroup();
+  const groupId = activeGroup?.id ?? null;
   const [semesters, setSemesters] = useState<SemesterRow[]>([]);
   const [breaks, setBreaks] = useState<SemesterBreakRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -405,13 +400,17 @@ export function SettingsSemester() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
     setError(null);
     try {
       const supabase = getSupabaseBrowserClient();
-      const rows = await loadAllSemesters(supabase);
+      const rows = await loadAllSemesters(supabase, groupId);
       const active = rows.find((semester) => semester.is_active) ?? null;
       const breakRows = active ? await loadSemesterBreaks(supabase, active.id) : [];
       setSemesters(rows);
@@ -423,7 +422,7 @@ export function SettingsSemester() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -534,29 +533,33 @@ export function SettingsSemester() {
                       </p>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className={buttonClass("ghost", "sm", "btn-icon")}
-                    onClick={() => setSemesterModal({ semester: activeSemester })}
-                    disabled={!online}
-                    aria-label={`Edit ${activeSemester.name}`}
-                  >
-                    <Pencil size={15} aria-hidden="true" />
-                  </button>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      className={buttonClass("ghost", "sm", "btn-icon")}
+                      onClick={() => setSemesterModal({ semester: activeSemester })}
+                      disabled={!online}
+                      aria-label={`Edit ${activeSemester.name}`}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="mt-4 border-t border-border pt-4">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="eyebrow">semester breaks</h4>
-                    <button
-                      type="button"
-                      className={buttonClass("ghost", "sm")}
-                      onClick={() => setBreakModalOpen(true)}
-                      disabled={!online}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      Add break
-                    </button>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        className={buttonClass("ghost", "sm")}
+                        onClick={() => setBreakModalOpen(true)}
+                        disabled={!online}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        Add break
+                      </button>
+                    ) : null}
                   </div>
                   {breaks.length === 0 ? (
                     <p className="hint mt-2">
@@ -575,15 +578,17 @@ export function SettingsSemester() {
                               {formatDateShort(item.start_date)} — {formatDateShort(item.end_date)}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            className={buttonClass("ghost", "sm", "btn-icon shrink-0")}
-                            onClick={() => setDeleteBreakTarget(item)}
-                            disabled={!online}
-                            aria-label={`Delete break ${item.label}`}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              className={buttonClass("ghost", "sm", "btn-icon shrink-0")}
+                              onClick={() => setDeleteBreakTarget(item)}
+                              disabled={!online}
+                              aria-label={`Delete break ${item.label}`}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -598,15 +603,17 @@ export function SettingsSemester() {
 
             <div className="mt-5 flex items-center justify-between gap-3">
               <h3 className="eyebrow">all semesters</h3>
-              <button
-                type="button"
-                className={buttonClass("secondary", "sm")}
-                onClick={() => setSemesterModal({ semester: null })}
-                disabled={!online}
-              >
-                <Plus size={14} aria-hidden="true" />
-                New semester
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => setSemesterModal({ semester: null })}
+                  disabled={!online}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  New semester
+                </button>
+              ) : null}
             </div>
 
             {!online ? <p className="hint mt-2">Offline. Semester edits are locked.</p> : null}
@@ -640,28 +647,30 @@ export function SettingsSemester() {
                           </p>
                         ) : null}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          className={buttonClass("ghost", "sm", "btn-icon")}
-                          onClick={() => setSemesterModal({ semester })}
-                          disabled={!online}
-                          aria-label={`Edit ${semester.name}`}
-                        >
-                          <Pencil size={14} aria-hidden="true" />
-                        </button>
-                        {!semester.is_active ? (
+                      {canEdit ? (
+                        <div className="flex shrink-0 items-center gap-1">
                           <button
                             type="button"
-                            className={buttonClass("secondary", "sm")}
-                            onClick={() => void activateSemester(semester)}
-                            disabled={!online || activatingId !== null}
+                            className={buttonClass("ghost", "sm", "btn-icon")}
+                            onClick={() => setSemesterModal({ semester })}
+                            disabled={!online}
+                            aria-label={`Edit ${semester.name}`}
                           >
-                            {activatingId === semester.id ? <Spinner size={13} /> : null}
-                            Activate
+                            <Pencil size={14} aria-hidden="true" />
                           </button>
-                        ) : null}
-                      </div>
+                          {!semester.is_active ? (
+                            <button
+                              type="button"
+                              className={buttonClass("secondary", "sm")}
+                              onClick={() => void activateSemester(semester)}
+                              disabled={!online || activatingId !== null}
+                            >
+                              {activatingId === semester.id ? <Spinner size={13} /> : null}
+                              Activate
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 ))
@@ -671,8 +680,9 @@ export function SettingsSemester() {
         )}
       </SettingsSection>
 
-      {semesterModal ? (
+      {semesterModal && groupId ? (
         <SemesterFormModal
+          groupId={groupId}
           semester={semesterModal.semester}
           hasActive={Boolean(activeSemester)}
           onClose={() => setSemesterModal(null)}

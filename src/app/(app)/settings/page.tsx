@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui";
-import { SettingsAllowlist } from "@/components/settings/SettingsAllowlist";
+import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { SettingsInstall } from "@/components/settings/SettingsInstall";
 import { SettingsProfile } from "@/components/settings/SettingsProfile";
 import { SettingsReminders } from "@/components/settings/SettingsReminders";
@@ -17,12 +17,12 @@ export default function SettingsPage() {
         index="08"
         label="settings"
         title="Settings"
-        description="Your name, the semester clock, the allowlist, and the reminder token. Shared edits are versioned; device preferences stay local."
+        description="Your profile, appearance, active semester, group invites & roles, and reminder token."
       />
       <div className="space-y-4">
         <SettingsProfile />
+        <SettingsGroup />
         <SettingsSemester />
-        <SettingsAllowlist />
         <SettingsReminders />
         <SettingsInstall />
       </div>

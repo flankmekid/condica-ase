@@ -7,11 +7,18 @@ import {
   ArrowUpRight,
   CalendarCheck,
   CalendarPlus,
+  Check,
   GraduationCap,
   MapPin,
+  Minus,
   NotebookPen,
-  Plus
+  Plus,
+  X
 } from "lucide-react";
+import { DateInput } from "@/components/DateInput";
+import { useGroup } from "@/components/GroupProvider";
+import { InfoTip } from "@/components/InfoTip";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -27,8 +34,7 @@ import {
 import { computeDayCombo, latestSessionLogsByComponent } from "@/lib/attendance";
 import { saveSessionLog } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
-import { formatExamTag } from "@/lib/exams";
-import { ATTENDANCE_STATUS_LABEL, EXCEPTION_TYPE_CLASS, EXCEPTION_TYPE_LABEL } from "@/lib/labels";
+import { ATTENDANCE_STATUS_LABEL, EXCEPTION_TYPE_CLASS } from "@/lib/labels";
 import { getAuthenticatedUser, loadAttendanceLogs, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
 import { resolveOccurrences, weekParityForDate, type EffectiveOccurrence } from "@/lib/schedule";
 import { isExamSessionMode } from "@/lib/semester";
@@ -48,17 +54,13 @@ import {
 import type { AttendanceLogRow, ExamRow, RoomRow, SubjectRow } from "@/types/db";
 import { semesterFormSchema } from "@/lib/validation";
 
-const QUICK_LOGS: Array<{
-  status: "present" | "absent" | "no_sheet";
-  label: string;
-  activeClass: string;
-}> = [
-  { status: "present", label: "Signed", activeClass: "chip-active-safe" },
-  { status: "absent", label: "Missed", activeClass: "chip-active-danger" },
-  { status: "no_sheet", label: "No sheet", activeClass: "chip-active-warn" }
+const QUICK_LOGS = [
+  { status: "present" as const, activeClass: "chip-active-safe", icon: Check },
+  { status: "absent" as const, activeClass: "chip-active-danger", icon: X },
+  { status: "no_sheet" as const, activeClass: "chip-active-warn", icon: Minus }
 ];
 
-function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
+function FirstSemesterCard({ groupId, onCreated }: { groupId: string; onCreated: () => Promise<void> }) {
   const start = todayInBucharest();
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(start);
@@ -90,7 +92,7 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
     setBusy(true);
     try {
       const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase.from("semesters").insert(parsed.data);
+      const { error } = await supabase.from("semesters").insert({ ...parsed.data, group_id: groupId });
       if (error) {
         throw new Error(error.message);
       }
@@ -135,12 +137,10 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
           <label htmlFor="first-semester-start" className="label">
             first day
           </label>
-          <input
+          <DateInput
             id="first-semester-start"
-            type="date"
-            className="input"
             value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
+            onChange={setStartDate}
             disabled={busy}
             required
           />
@@ -149,12 +149,10 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
           <label htmlFor="first-semester-end" className="label">
             last day
           </label>
-          <input
+          <DateInput
             id="first-semester-end"
-            type="date"
-            className="input"
             value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
+            onChange={setEndDate}
             disabled={busy}
             required
           />
@@ -163,12 +161,10 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
           <label htmlFor="first-semester-exam-start" className="label">
             exam session starts
           </label>
-          <input
+          <DateInput
             id="first-semester-exam-start"
-            type="date"
-            className="input"
             value={examSessionStart}
-            onChange={(event) => setExamSessionStart(event.target.value)}
+            onChange={setExamSessionStart}
             disabled={busy}
           />
         </div>
@@ -176,12 +172,10 @@ function FirstSemesterCard({ onCreated }: { onCreated: () => Promise<void> }) {
           <label htmlFor="first-semester-exam-end" className="label">
             exam session ends
           </label>
-          <input
+          <DateInput
             id="first-semester-exam-end"
-            type="date"
-            className="input"
             value={examSessionEnd}
-            onChange={(event) => setExamSessionEnd(event.target.value)}
+            onChange={setExamSessionEnd}
             disabled={busy}
           />
         </div>
@@ -237,8 +231,9 @@ function OccurrenceCard({
   juice: { label: string; nonce: number } | null;
   onQuickLog: (occurrence: EffectiveOccurrence, status: "present" | "absent" | "no_sheet", existing: AttendanceLogRow | null) => void;
 }) {
+  const { copy } = useI18n();
   const currentStatus = existingLog?.status ?? null;
-  const componentName = occurrence.componentLabel?.trim() || occurrence.componentKind;
+  const componentName = occurrence.componentLabel?.trim() || copy.componentKind[occurrence.componentKind];
   const exceptionClass = occurrence.exceptionType ? EXCEPTION_TYPE_CLASS[occurrence.exceptionType] : "";
   const disabled = !online || savingKey !== null;
 
@@ -258,37 +253,40 @@ function OccurrenceCard({
           </span>
         </>
       ) : null}
-      <div className="flex gap-4">
-        <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+      <div className="flex gap-3.5 sm:gap-4">
+        <div className="w-[54px] shrink-0 font-mono tabular-nums sm:w-[66px]">
           <p className="text-[15px] font-medium leading-none text-text">{occurrence.startTime}</p>
           <p className="mt-2 text-[11px] leading-none text-text-muted">{occurrence.endTime}</p>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
                   {occurrence.subjectName}
                 </h2>
                 {occurrence.subjectIsPersonal ? <span className="tag tone-accent">personal</span> : null}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
                 <span>{componentName}</span>
                 <MetaSlash />
-                <span>{occurrence.parity} week</span>
+                <span>{occurrence.parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}</span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              <span className="tag tone-muted">
-                <MapPin size={11} aria-hidden="true" />
-                {occurrence.roomLabel}
-              </span>
+            <span className="tag tone-muted shrink-0">
+              <MapPin size={11} aria-hidden="true" />
+              {occurrence.roomLabel}
+            </span>
+          </div>
+
+          {occurrence.exceptionType || occurrence.isPersonalException ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {occurrence.exceptionType ? (
-                <span className={cn("tag", exceptionClass)}>{EXCEPTION_TYPE_LABEL[occurrence.exceptionType]}</span>
+                <span className={cn("tag", exceptionClass)}>{copy.exceptionType[occurrence.exceptionType]}</span>
               ) : null}
               {occurrence.isPersonalException ? <span className="tag tone-accent">just for you</span> : null}
             </div>
-          </div>
+          ) : null}
 
           {occurrence.exceptionReason ? (
             <p className="mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
@@ -303,38 +301,51 @@ function OccurrenceCard({
                 href={`/week`}
                 className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-text-secondary hover:text-text"
               >
-                See the week
+                {copy.today.viewWeek}
                 <ArrowUpRight size={13} aria-hidden="true" />
               </Link>
             </div>
           ) : (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="eyebrow mr-1">log</span>
-              {QUICK_LOGS.map((option) => {
-                const isActive = currentStatus === option.status;
-                const isSaving = savingKey === `${occurrence.key}:${option.status}`;
-                return (
-                  <button
-                    key={option.status}
-                    type="button"
-                    className={cn("chip min-h-11", isActive ? option.activeClass : "")}
-                    onClick={() => onQuickLog(occurrence, option.status, existingLog)}
-                    disabled={disabled}
-                    aria-pressed={isActive}
-                    title={!online ? "Reconnect to log attendance" : undefined}
-                  >
-                    {isSaving ? <Spinner size={12} /> : null}
-                    {option.label}
-                  </button>
-                );
-              })}
-              <Link
-                href={`/log?component=${occurrence.componentId}&date=${today}`}
-                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-              >
-                <NotebookPen size={14} aria-hidden="true" />
-                note / proof
-              </Link>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="eyebrow">{copy.today.logLabel}</span>
+                <Link
+                  href={`/log?component=${occurrence.componentId}&date=${today}`}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                >
+                  <NotebookPen size={13} aria-hidden="true" />
+                  {copy.today.noteProof}
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 sm:max-w-[360px]">
+                {QUICK_LOGS.map((option) => {
+                  const isActive = currentStatus === option.status;
+                  const isSaving = savingKey === `${occurrence.key}:${option.status}`;
+                  const Icon = option.icon;
+                  const label = copy.attendanceStatus[option.status];
+                  return (
+                    <button
+                      key={option.status}
+                      type="button"
+                      className={cn(
+                        "chip min-h-11 w-full rounded-md px-2 text-xs whitespace-nowrap",
+                        isActive ? option.activeClass : ""
+                      )}
+                      onClick={() => onQuickLog(occurrence, option.status, existingLog)}
+                      disabled={disabled}
+                      aria-pressed={isActive}
+                      title={!online ? "Reconnect to log attendance" : undefined}
+                    >
+                      {isSaving ? (
+                        <Spinner size={12} />
+                      ) : isActive ? (
+                        <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
+                      ) : null}
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
           {occurrence.source === "makeup" ? (
@@ -362,46 +373,44 @@ type TodayAgendaItem =
   | { kind: "exam"; key: string; time: string; entry: TodayExamEntry };
 
 function TodayExamCard({ entry }: { entry: TodayExamEntry }) {
+  const { copy, formatExamTag: fmtTag } = useI18n();
   return (
-    <article
-      className="panel relative overflow-hidden p-4 sm:p-5"
-      style={{ borderLeftColor: "var(--accent)", borderLeftWidth: 3 }}
-    >
-      <div className="flex gap-4">
-        <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+    <article className="exam-card relative overflow-hidden p-4 sm:p-5">
+      <div className="flex gap-3.5 sm:gap-4">
+        <div className="w-[54px] shrink-0 font-mono tabular-nums sm:w-[66px]">
           <p className="text-[15px] font-medium leading-none text-text">{entry.time}</p>
-          <p className="mt-2 text-[11px] leading-none text-text-muted">exam</p>
+          <p className="mt-2 text-[11px] leading-none text-exam-ink">{copy.today.examOne}</p>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
                   {entry.subject.name}
                 </h2>
-                <span className="tag tag-square tone-accent">{formatExamTag(entry.exam)}</span>
+                <span className="tag tag-square tone-exam">{fmtTag(entry.exam)}</span>
               </div>
-              <p className="mt-2 font-mono text-[11px] leading-5 text-text-muted">
-                scheduled exam · {entry.time}
+              <p className="mt-1.5 font-mono text-[11px] leading-5 text-text-muted">
+                {copy.today.examMeta} / {entry.time}
               </p>
             </div>
-            <span className="tag tone-muted">
+            <span className="tag tone-muted shrink-0">
               <MapPin size={11} aria-hidden="true" />
-              {entry.room?.code || "room TBD"}
+              {entry.room?.code || copy.exams.roomTbd}
             </span>
           </div>
           {entry.exam.notes ? (
-            <p className="mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
+            <p className="mt-3 border-l border-exam-border pl-3 text-xs leading-5 text-text-secondary">
               {entry.exam.notes}
             </p>
           ) : null}
           <div className="mt-4 flex items-center justify-between gap-3">
-            <span className="meta">counted separately from attendance</span>
+            <span className="meta">{copy.today.countedSeparately}</span>
             <Link
               href="/exams"
               className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-text-secondary hover:text-text"
             >
-              Open exams
+              {copy.today.openExams}
               <ArrowUpRight size={13} aria-hidden="true" />
             </Link>
           </div>
@@ -412,6 +421,9 @@ function TodayExamCard({ entry }: { entry: TodayExamEntry }) {
 }
 
 export default function TodayPage() {
+  const { activeGroup, canEdit } = useGroup();
+  const { copy, locale, formatExamTag: fmtTag } = useI18n();
+  const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [logs, setLogs] = useState<AttendanceLogRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -424,6 +436,10 @@ export default function TodayPage() {
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -432,7 +448,7 @@ export default function TodayPage() {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
       const [schedule, attendanceLogs] = await Promise.all([
-        loadScheduleContext(supabase, user.id),
+        loadScheduleContext(supabase, user.id, groupId),
         loadAttendanceLogs(supabase, user.id)
       ]);
       setContext(schedule);
@@ -445,7 +461,7 @@ export default function TodayPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -646,9 +662,21 @@ export default function TodayPage() {
           index="01"
           label="today"
           title={formatDateLong(todayDate)}
-          description="No active semester yet. Create the first one to open the timetable."
+          description={
+            canEdit
+              ? "No active semester yet. Create the first one to open the timetable."
+              : "No active semester yet. Your Șef de grupă or an Editor will set up the semester soon."
+          }
         />
-        <FirstSemesterCard onCreated={() => load()} />
+        {canEdit && groupId ? (
+          <FirstSemesterCard groupId={groupId} onCreated={() => load()} />
+        ) : (
+          <EmptyState
+            icon={CalendarPlus}
+            title="Waiting for the active semester."
+            description="Once your Șef de grupă activates the semester and adds classes, your daily agenda will show up here automatically."
+          />
+        )}
       </>
     );
   }
@@ -657,24 +685,30 @@ export default function TodayPage() {
     <>
       <PageHeader
         index="01"
-        label="today"
-        title={formatDateLong(todayDate)}
+        label={copy.today.label}
+        title={formatDateLong(todayDate, locale)}
         description={
           examSessionActive
-            ? `${semester.name} · exam session`
+            ? `${semester.name} / ${copy.today.examSessionTag}`
             : activeBreak
-              ? `${semester.name} · ${activeBreak.label}`
+              ? `${semester.name} / ${activeBreak.label}`
               : semester.name
         }
         meta={
           <div className="flex flex-wrap items-center gap-1.5">
             {examSessionActive ? (
-              <span className="tag tone-accent">exam session / sesiune</span>
+              <span className="tag tone-exam">{copy.today.examSessionTag}</span>
             ) : (
               <>
-                {todayParity ? <span className="tag tone-accent">{todayParity} week</span> : null}
+                {todayParity ? (
+                  <span className="tag tone-accent">
+                    {todayParity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
+                  </span>
+                ) : null}
                 {weekNumber !== null && weekNumber >= 1 ? (
-                  <span className="tag tone-muted">week {weekNumber}</span>
+                  <span className="tag tone-muted">
+                    {copy.today.weekWord} {weekNumber}
+                  </span>
                 ) : null}
               </>
             )}
@@ -686,30 +720,40 @@ export default function TodayPage() {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="section-heading">
-              <span className="index">agenda</span>
+              <span className="index">{copy.today.agenda}</span>
               <span className="slash" aria-hidden="true">
                 /
               </span>
               <span>
-                {occurrences.length} {occurrences.length === 1 ? "class" : "classes"}
+                {occurrences.length} {occurrences.length === 1 ? copy.today.classOne : copy.today.classMany}
                 {examsToday.length > 0
-                  ? ` · ${examsToday.length} ${examsToday.length === 1 ? "exam" : "exams"}`
+                  ? ` / ${examsToday.length} ${examsToday.length === 1 ? copy.today.examOne : copy.today.examMany}`
                   : ""}
               </span>
             </h2>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               {dayCombo.total > 0 ? (
-                <span className="meta">
-                  {dayCombo.logged}/{dayCombo.total} logged
-                  {dayCombo.current > 0 ? ` · ${dayCombo.current}x COMBO` : ""}
+                <span className="meta inline-flex items-center gap-1.5">
+                  <span>
+                    {dayCombo.logged}/{dayCombo.total} {copy.today.logged}
+                  </span>
+                  {dayCombo.current > 0 ? (
+                    <InfoTip tip={copy.arcadeTips.combo}>
+                      <span className="tag tag-square streak-pill">{dayCombo.current}x COMBO</span>
+                    </InfoTip>
+                  ) : null}
                 </span>
               ) : null}
-              {dayCombo.dayFc ? <span className="tag rank-fc">DAY FC</span> : null}
+              {dayCombo.dayFc ? (
+                <InfoTip tip={copy.arcadeTips.dayFc}>
+                  <span className="tag rank-fc">DAY FC</span>
+                </InfoTip>
+              ) : null}
               <Link
                 href="/week"
                 className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text"
               >
-                Open week
+                {copy.today.openWeek}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -757,58 +801,74 @@ export default function TodayPage() {
 
         <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-8 xl:self-start">
           {nextExam ? (
-            <section className="panel p-5">
+            <section className="exam-card p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="eyebrow">next exam</p>
+                  <p className="eyebrow text-exam-ink">{copy.today.nextExam}</p>
                   <h2 className="mt-2 text-lg font-semibold leading-tight tracking-[-0.025em] text-text">
                     {nextExam.subject.name}
                   </h2>
-                  <span className="tag tag-square tone-accent mt-2">{formatExamTag(nextExam.exam)}</span>
+                  <span className="tag tag-square tone-exam mt-2">{fmtTag(nextExam.exam)}</span>
                 </div>
                 <div className="text-right font-mono tabular-nums">
-                  <p className="text-4xl font-semibold leading-none tracking-[-0.05em] text-text">
+                  <p className="text-4xl font-semibold leading-none tracking-[-0.05em] text-exam-ink">
                     {String(nextExam.days).padStart(2, "0")}
                   </p>
-                  <p className="mt-1 text-[10px] text-text-muted">{nextExam.days === 1 ? "day" : "days"}</p>
+                  <p className="mt-1 text-[10px] text-text-muted">
+                    {nextExam.days === 1 ? copy.exams.dayOne : copy.exams.dayMany}
+                  </p>
                 </div>
               </div>
-              <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-text-secondary">
+              <div className="mt-4 space-y-2 border-t border-exam-border pt-4 text-sm text-text-secondary">
                 <p className="flex items-center gap-2">
-                  <GraduationCap size={15} className="text-text-muted" aria-hidden="true" />
-                  {formatDateMedium(nextExam.date)} · {formatExamTime(nextExam.exam.exam_at)}
+                  <GraduationCap size={15} className="text-exam-ink" aria-hidden="true" />
+                  {formatDateMedium(nextExam.date, locale)} / {formatExamTime(nextExam.exam.exam_at, locale)}
                 </p>
                 <p className="flex items-center gap-2">
-                  <MapPin size={15} className="text-text-muted" aria-hidden="true" />
-                  {nextExam.room?.code || nextExam.exam.notes || "Room to be confirmed"}
+                  <MapPin size={15} className="text-exam-ink" aria-hidden="true" />
+                  {nextExam.room?.code || nextExam.exam.notes || copy.exams.roomTbd}
                 </p>
               </div>
               {nextExam.room?.code && nextExam.exam.notes ? (
                 <p className="mt-3 line-clamp-2 text-xs leading-5 text-text-muted">{nextExam.exam.notes}</p>
               ) : null}
               <div className="mt-4">
-                <span className="tag tone-warn">{nextExam.days === 0 ? "today" : nextExam.days === 1 ? "tomorrow" : `in ${nextExam.days} days`}</span>
+                <span className="tag tone-exam">
+                  {nextExam.days === 0
+                    ? copy.exams.today
+                    : nextExam.days === 1
+                      ? copy.exams.tomorrow
+                      : copy.exams.inDays(nextExam.days)}
+                </span>
               </div>
             </section>
           ) : null}
 
           <section className="panel p-5">
-            <p className="eyebrow">active semester</p>
+            <p className="eyebrow">{copy.today.activeSemester}</p>
             <h2 className="mt-2 text-base font-semibold leading-snug tracking-[-0.02em] text-text">{semester.name}</h2>
             <p className="mt-1 font-mono text-[11px] leading-5 text-text-muted">
-              {formatDateShort(semester.start_date)} — {formatDateShort(semester.end_date)}
+              {formatDateShort(semester.start_date, locale)} — {formatDateShort(semester.end_date, locale)}
             </p>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {examSessionActive ? (
-                <span className="tag tone-accent">exam session / sesiune</span>
+                <span className="tag tone-exam">{copy.today.examSessionTag}</span>
               ) : activeBreak ? (
-                <span className="tag tone-accent">break / {activeBreak.label}</span>
+                <span className="tag tone-accent">
+                  {copy.week.breakLabel} / {activeBreak.label}
+                </span>
               ) : todayDate < semester.start_date ? (
-                <span className="tag tone-muted">starts {formatDateShort(semester.start_date)}</span>
+                <span className="tag tone-muted">starts {formatDateShort(semester.start_date, locale)}</span>
               ) : (
                 <>
-                  <span className="tag tone-accent">{todayParity} week</span>
-                  {weekNumber !== null && weekNumber >= 1 ? <span className="tag tone-muted">week {weekNumber}</span> : null}
+                  <span className="tag tone-accent">
+                    {todayParity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
+                  </span>
+                  {weekNumber !== null && weekNumber >= 1 ? (
+                    <span className="tag tone-muted">
+                      {copy.today.weekWord} {weekNumber}
+                    </span>
+                  ) : null}
                 </>
               )}
             </div>
@@ -816,16 +876,16 @@ export default function TodayPage() {
               href="/week"
               className="mt-5 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-text-secondary hover:text-text"
             >
-              This week&apos;s grid
+              {copy.today.thisWeeksGrid}
               <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </section>
 
           <section className="panel-quiet p-5">
-            <p className="eyebrow">shorthand</p>
-            <p className="mt-2 text-sm leading-6 text-text-muted">
-              Signed adds one to attended and counted. Missed counts in the total only. No sheet never breaks a streak,
-              and a make-up offsets an earlier missed session.
+            <p className="eyebrow">{copy.today.shorthand}</p>
+            <p className="mt-2 text-sm leading-6 text-text-muted">{copy.today.shorthandBody}</p>
+            <p className="mt-3 border-t border-border pt-3 font-mono text-[11px] leading-5 text-text-muted">
+              {copy.today.arcadeLegend}
             </p>
           </section>
         </aside>

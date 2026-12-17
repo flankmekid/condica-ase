@@ -10,7 +10,7 @@ export default function NotFound() {
         <div className="panel p-6 sm:p-8">
           <div className="flex items-center gap-3">
             <BrandMark size={34} knockout="var(--surface)" />
-            <BrandWordmark primary="condica" size="md" />
+            <BrandWordmark primary="apocrypha" size="md" />
           </div>
           <p className="section-heading mt-8">
             <span className="index">404</span>

@@ -169,9 +169,10 @@ export const subjectFormSchema = z.object({
   short_name: nullableText(24),
   professor_name: nullableText(120),
   professor_email: nullableEmail,
+  default_room_id: nullableUuid.optional(),
   ects_credits: nullableCredits,
-  bursa_enabled: z.boolean(),
-  bursa_target: bursaTarget,
+  bursa_enabled: z.boolean().optional(),
+  bursa_target: bursaTarget.optional(),
   color: z.string().regex(hexColorRegex, "Use a six-digit hex colour.")
 });
 
@@ -192,6 +193,25 @@ export const examFormSchema = z.object({
   exam_notes: nullableText(600)
 });
 
+export const createGroupSchema = z.object({
+  faculty: requiredText(40, "Add a faculty (e.g. CSIE)."),
+  series: requiredText(40, "Add a series (e.g. Seria F)."),
+  group_code: requiredText(30, "Add a group number (e.g. 1025).")
+});
+
+export const joinInviteSchema = z.object({
+  code: requiredText(40, "Enter an invite code.").transform((value) => value.toUpperCase())
+});
+
+export const joinRequestSchema = z.object({
+  group_id: z.string().uuid(),
+  note: nullableText(300)
+});
+
+export const personalGradeSchema = z.object({
+  obtained_grade: nullableGrade
+});
+
 export const componentFormSchema = z.object({
   subject_id: z.string().uuid(),
   kind: z.enum(["lecture", "seminar", "lab", "sport", "other"]),
@@ -202,7 +222,8 @@ export const componentFormSchema = z.object({
     (value) => (value === "" || value === undefined ? null : value),
     z.coerce.number().int().min(0).max(200).nullable()
   ),
-  bonus_note: nullableText(300)
+  bonus_note: nullableText(300),
+  default_room_id: nullableUuid.optional()
 });
 
 export const slotFormSchema = z

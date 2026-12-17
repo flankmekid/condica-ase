@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
@@ -176,12 +177,10 @@ export function ExceptionModal({
               <label htmlFor="exception-new-date" className="label">
                 new date
               </label>
-              <input
+              <DateInput
                 id="exception-new-date"
-                type="date"
-                className="input"
                 value={newDate}
-                onChange={(event) => setNewDate(event.target.value)}
+                onChange={setNewDate}
                 disabled={saving}
                 data-autofocus
                 required

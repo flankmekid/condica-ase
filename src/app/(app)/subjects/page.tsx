@@ -8,11 +8,14 @@ import {
   ExternalLink,
   Layers,
   Link2,
+  MapPin,
   Pencil,
   Plus,
+  Radio,
   Trash2
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useGroup } from "@/components/GroupProvider";
 import { ComponentModal } from "@/components/subjects/ComponentModal";
 import { LinkModal } from "@/components/subjects/LinkModal";
 import { SubjectModal } from "@/components/subjects/SubjectModal";
@@ -67,6 +70,8 @@ type DeleteTarget = {
 };
 
 export default function SubjectsPage() {
+  const { activeGroup, canEdit, canBroadcast } = useGroup();
+  const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [links, setLinks] = useState<ResourceLinkRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -77,10 +82,15 @@ export default function SubjectsPage() {
   const [linkModal, setLinkModal] = useState<LinkModalState>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [broadcastingId, setBroadcastingId] = useState<string | null>(null);
   const online = useOnline();
   const { notify } = useToast();
 
   const load = useCallback(async (quiet = false) => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     if (!quiet) {
       setLoading(true);
     }
@@ -88,7 +98,7 @@ export default function SubjectsPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const schedule = await loadScheduleContext(supabase, user.id);
+      const schedule = await loadScheduleContext(supabase, user.id, groupId);
       const linkRows = await loadResourceLinks(
         supabase,
         schedule.subjects.map((subject) => subject.id)
@@ -103,7 +113,32 @@ export default function SubjectsPage() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [groupId]);
+
+  async function handleBroadcastComponent(component: SubjectComponentRow, subjectName: string) {
+    if (!online || !canBroadcast) {
+      return;
+    }
+    setBroadcastingId(component.id);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: syncedCount, error: rpcError } = await supabase.rpc("broadcast_series_lecture", {
+        p_source_component_id: component.id
+      });
+      if (rpcError) {
+        throw new Error(rpcError.message);
+      }
+      notify(
+        `${subjectName} (${componentDisplayName(component)}) synced to ${syncedCount ?? 0} other ${
+          (syncedCount ?? 0) === 1 ? "group" : "groups"
+        } in ${activeGroup?.series ?? "the series"}.`
+      );
+    } catch (broadcastError) {
+      notify(getErrorMessage(broadcastError), "error");
+    } finally {
+      setBroadcastingId(null);
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -246,7 +281,7 @@ export default function SubjectsPage() {
             disabled={!canMutate}
           >
             <Plus size={16} aria-hidden="true" />
-            New subject
+            {canEdit ? "New subject" : "New personal subject"}
           </button>
         }
       />
@@ -286,6 +321,10 @@ export default function SubjectsPage() {
             const subjectLinks = linksBySubject.get(subject.id) ?? [];
             const subjectExamCount = context.exams.filter((exam) => exam.subject_id === subject.id).length;
             const professorEmail = subject.professor_email;
+            const canEditSubject = canEdit || subject.is_personal;
+            const defaultRoom = subject.default_room_id
+              ? context.rooms.find((room) => room.id === subject.default_room_id) ?? null
+              : null;
             return (
               <article
                 key={subject.id}
@@ -302,6 +341,12 @@ export default function SubjectsPage() {
                       ) : (
                         <span className="tag tone-muted">shared</span>
                       )}
+                      {defaultRoom ? (
+                        <span className="tag tone-muted">
+                          <MapPin size={10} aria-hidden="true" />
+                          {defaultRoom.code}
+                        </span>
+                      ) : null}
                       {subject.ects_credits !== null ? (
                         <span className="tag tone-muted">{subject.ects_credits} ECTS</span>
                       ) : null}
@@ -328,32 +373,34 @@ export default function SubjectsPage() {
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      className={buttonClass("ghost", "sm", "btn-icon")}
-                      onClick={() => setSubjectModal({ subject })}
-                      disabled={!canMutate}
-                      aria-label={`Edit subject ${subject.name}`}
-                    >
-                      <Pencil size={15} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={buttonClass("ghost", "sm", "btn-icon")}
-                      onClick={() =>
-                        setDeleteTarget({
-                          kind: "subject",
-                          id: subject.id,
-                          name: subject.name
-                        })
-                      }
-                      disabled={!canMutate}
-                      aria-label={`Delete subject ${subject.name}`}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
-                  </div>
+                  {canEditSubject ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className={buttonClass("ghost", "sm", "btn-icon")}
+                        onClick={() => setSubjectModal({ subject })}
+                        disabled={!canMutate}
+                        aria-label={`Edit subject ${subject.name}`}
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonClass("ghost", "sm", "btn-icon")}
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: "subject",
+                            id: subject.id,
+                            name: subject.name
+                          })
+                        }
+                        disabled={!canMutate}
+                        aria-label={`Delete subject ${subject.name}`}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
@@ -367,15 +414,17 @@ export default function SubjectsPage() {
                       </span>
                     ) : null}
                   </h3>
-                  <button
-                    type="button"
-                    className={buttonClass("ghost", "sm")}
-                    onClick={() => setComponentModal({ subject, component: null })}
-                    disabled={!canMutate}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    Add component
-                  </button>
+                  {canEditSubject ? (
+                    <button
+                      type="button"
+                      className={buttonClass("ghost", "sm")}
+                      onClick={() => setComponentModal({ subject, component: null })}
+                      disabled={!canMutate}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      Add component
+                    </button>
+                  ) : null}
                 </div>
 
                 {subjectComponents.length === 0 ? (
@@ -385,62 +434,87 @@ export default function SubjectsPage() {
                   </p>
                 ) : (
                   <div className="border-t border-border">
-                    {subjectComponents.map((component) => (
-                      <div
-                        key={component.id}
-                        className="flex items-start justify-between gap-3 border-b border-border px-5 py-3 last:border-b-0"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="tag tone-muted">{COMPONENT_KIND_LABEL[component.kind]}</span>
-                            <span className="text-sm font-medium leading-6 text-text">
-                              {componentDisplayName(component)}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] leading-5 text-text-muted">
-                            <span>{component.required_count} required</span>
-                            <MetaSlash />
-                            <span>{component.total_possible} available</span>
-                            {component.bonus_threshold !== null ? (
-                              <>
-                                <MetaSlash />
-                                <span>bonus at {component.bonus_threshold}</span>
-                              </>
+                    {subjectComponents.map((component) => {
+                      const compRoom = component.default_room_id
+                        ? context.rooms.find((room) => room.id === component.default_room_id) ?? null
+                        : null;
+                      return (
+                        <div
+                          key={component.id}
+                          className="flex items-start justify-between gap-3 border-b border-border px-5 py-3 last:border-b-0"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="tag tone-muted">{COMPONENT_KIND_LABEL[component.kind]}</span>
+                              <span className="text-sm font-medium leading-6 text-text">
+                                {componentDisplayName(component)}
+                              </span>
+                              {compRoom ? (
+                                <span className="tag tone-muted">
+                                  <MapPin size={10} aria-hidden="true" />
+                                  {compRoom.code}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] leading-5 text-text-muted">
+                              <span>{component.required_count} required</span>
+                              <MetaSlash />
+                              <span>{component.total_possible} available</span>
+                              {component.bonus_threshold !== null ? (
+                                <>
+                                  <MetaSlash />
+                                  <span>bonus at {component.bonus_threshold}</span>
+                                </>
+                              ) : null}
+                            </div>
+                            {component.bonus_note ? (
+                              <p className="mt-1 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
                             ) : null}
                           </div>
-                          {component.bonus_note ? (
-                            <p className="mt-1 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
+                          {canEditSubject ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              {canBroadcast && !subject.is_personal ? (
+                                <button
+                                  type="button"
+                                  className={buttonClass("ghost", "sm")}
+                                  onClick={() => void handleBroadcastComponent(component, subject.name)}
+                                  disabled={!canMutate || broadcastingId === component.id}
+                                  title={`Sync to all groups in ${activeGroup?.series ?? "series"}`}
+                                >
+                                  <Radio size={13} aria-hidden="true" />
+                                  <span className="hidden sm:inline">Series sync</span>
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className={buttonClass("ghost", "sm", "btn-icon")}
+                                onClick={() => setComponentModal({ subject, component })}
+                                disabled={!canMutate}
+                                aria-label={`Edit ${componentDisplayName(component)} for ${subject.name}`}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className={buttonClass("ghost", "sm", "btn-icon")}
+                                onClick={() =>
+                                  setDeleteTarget({
+                                    kind: "component",
+                                    id: component.id,
+                                    name: componentDisplayName(component),
+                                    parentName: subject.name
+                                  })
+                                }
+                                disabled={!canMutate}
+                                aria-label={`Delete ${componentDisplayName(component)} from ${subject.name}`}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                              </button>
+                            </div>
                           ) : null}
                         </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            className={buttonClass("ghost", "sm", "btn-icon")}
-                            onClick={() => setComponentModal({ subject, component })}
-                            disabled={!canMutate}
-                            aria-label={`Edit ${componentDisplayName(component)} for ${subject.name}`}
-                          >
-                            <Pencil size={14} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className={buttonClass("ghost", "sm", "btn-icon")}
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: "component",
-                                id: component.id,
-                                name: componentDisplayName(component),
-                                parentName: subject.name
-                              })
-                            }
-                            disabled={!canMutate}
-                            aria-label={`Delete ${componentDisplayName(component)} from ${subject.name}`}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -524,10 +598,13 @@ export default function SubjectsPage() {
         </div>
       )}
 
-      {subjectModal ? (
+      {subjectModal && groupId ? (
         <SubjectModal
           subject={subjectModal.subject}
           semesterId={semester?.id ?? ""}
+          groupId={groupId}
+          rooms={context.rooms}
+          canEditGroup={canEdit}
           userId={userId ?? ""}
           onClose={() => setSubjectModal(null)}
           onSaved={async () => {
@@ -537,10 +614,13 @@ export default function SubjectsPage() {
         />
       ) : null}
 
-      {componentModal ? (
+      {componentModal && groupId ? (
         <ComponentModal
           subject={componentModal.subject}
           component={componentModal.component}
+          groupId={groupId}
+          rooms={context.rooms}
+          canEditGroup={canEdit}
           userId={userId ?? ""}
           onClose={() => setComponentModal(null)}
           onSaved={async () => {

@@ -92,9 +92,35 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const { data: profileRow, error: profileError } = await admin
+      .from("profiles")
+      .select("active_group_id")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) {
+      throw new Error(profileError.message);
+    }
+
+    let activeGroupId = profileRow?.active_group_id ?? null;
+    if (!activeGroupId) {
+      const { data: firstMembership } = await admin
+        .from("group_memberships")
+        .select("group_id")
+        .eq("user_id", userId)
+        .order("joined_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      activeGroupId = firstMembership?.group_id ?? null;
+    }
+
+    if (!activeGroupId) {
+      return jsonResponse({ checked_at: checkedAt, due: [] });
+    }
+
     const { data: semesterRow, error: semesterError } = await admin
       .from("semesters")
       .select("*")
+      .eq("group_id", activeGroupId)
       .eq("is_active", true)
       .limit(1)
       .maybeSingle();
@@ -129,7 +155,7 @@ export async function GET(request: NextRequest) {
         .eq("owner_id", userId)
         .is("deleted_at", null),
       admin.from("semester_breaks").select("*").eq("semester_id", semester.id).order("start_date"),
-      admin.from("rooms").select("*"),
+      admin.from("rooms").select("*").eq("group_id", activeGroupId),
       admin.from("attendance_logs").select("*").eq("user_id", userId),
       admin
         .from("reminder_dispatches")

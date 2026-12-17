@@ -13,6 +13,8 @@ import {
   NotebookPen,
   X
 } from "lucide-react";
+import { DateInput } from "@/components/DateInput";
+import { useGroup } from "@/components/GroupProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -362,6 +364,8 @@ function QuickLogForm({
 }
 
 function QuickLogView() {
+  const { activeGroup } = useGroup();
+  const groupId = activeGroup?.id ?? null;
   const router = useRouter();
   const searchParams = useSearchParams();
   const componentParam = searchParams.get("component");
@@ -377,13 +381,17 @@ function QuickLogView() {
   const now = useNow();
 
   const load = useCallback(async () => {
+    if (!groupId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
       const [schedule, entries] = await Promise.all([
-        loadScheduleContext(supabase, user.id),
+        loadScheduleContext(supabase, user.id, groupId),
         loadAttendanceLogs(supabase, user.id)
       ]);
       setContext(schedule);
@@ -394,7 +402,7 @@ function QuickLogView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [groupId]);
 
   useEffect(() => {
     void load();
@@ -578,12 +586,10 @@ function QuickLogView() {
             <label htmlFor="picker-date" className="label">
               session date
             </label>
-            <input
+            <DateInput
               id="picker-date"
-              type="date"
-              className="input"
               value={effectivePickerDate}
-              onChange={(event) => setPickerDate(event.target.value)}
+              onChange={setPickerDate}
               required
             />
           </div>

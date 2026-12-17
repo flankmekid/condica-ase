@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   CalendarRange,
+  ChevronDown,
   Ellipsis,
   GraduationCap,
   History,
@@ -21,10 +22,14 @@ import {
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { Drawer } from "@/components/Drawer";
+import { useGroup } from "@/components/GroupProvider";
+import { GroupSwitcherModal } from "@/components/GroupSwitcherModal";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
-import { buttonClass, cn, Spinner } from "@/components/ui";
+import { OnboardingView } from "@/components/OnboardingView";
+import { buttonClass, cn, PageLoader, Spinner } from "@/components/ui";
 import { getGroupLabel } from "@/lib/env";
-import { loadProfile } from "@/lib/queries";
+import { formatGroupCompact, formatGroupFull } from "@/lib/groups";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type NavItem = {
@@ -75,50 +80,37 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const online = useOnline();
+  const { copy } = useI18n();
+  const { profile, email, activeGroup, loading: groupLoading, isAdmin } = useGroup();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const groupLabel = getGroupLabel();
+
+  const navLabelMap: Record<string, string> = {
+    "/": copy.nav.today,
+    "/week": copy.nav.week,
+    "/attendance": copy.nav.attendance,
+    "/exams": copy.nav.exams,
+    "/rooms": copy.nav.rooms,
+    "/subjects": copy.nav.subjects,
+    "/history": copy.nav.history,
+    "/settings": copy.nav.settings,
+    "/log": copy.nav.quickLog
+  };
+  const mobileLabelMap: Record<string, string> = {
+    "/": copy.mobileTabs.today,
+    "/week": copy.mobileTabs.week,
+    "/attendance": copy.mobileTabs.attendance,
+    "/exams": copy.mobileTabs.exams
+  };
+
+  const displayName = profile?.display_name ?? email.split("@")[0] ?? "";
+  const fullGroupLabel = activeGroup ? formatGroupFull(activeGroup) : getGroupLabel();
+  const compactGroupLabel = activeGroup ? formatGroupCompact(activeGroup) : "ASE";
 
   useEffect(() => {
     setMoreOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    let active = true;
-    async function loadAccount() {
-      try {
-        const supabase = getSupabaseBrowserClient();
-        const { data } = await supabase.auth.getUser();
-        if (!active || !data.user) {
-          return;
-        }
-        setEmail(data.user.email ?? "");
-        const profile = await loadProfile(supabase, data.user.id);
-        if (active) {
-          setDisplayName(profile?.display_name ?? data.user.email?.split("@")[0] ?? "student");
-        }
-      } catch (error) {
-        void error;
-      }
-    }
-    void loadAccount();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleProfileUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ displayName?: string }>).detail;
-      if (detail?.displayName) {
-        setDisplayName(detail.displayName);
-      }
-    };
-    window.addEventListener("condica:profile-updated", handleProfileUpdated);
-    return () => window.removeEventListener("condica:profile-updated", handleProfileUpdated);
-  }, []);
 
   async function signOut() {
     setSigningOut(true);
@@ -141,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const moreActive = isMoreActive(pathname);
+  const needsOnboarding = !groupLoading && !activeGroup && !isAdmin;
 
   return (
     <div className="min-h-dvh bg-bg text-text">
@@ -148,18 +141,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[236px] flex-col border-r border-border bg-surface lg:flex">
-        <div className="px-5 pb-5 pt-6">
-          <Link href="/" className="flex items-center gap-3" aria-label="apocrypha ase home">
-            <BrandMark size={36} className="shrink-0" />
-            <span className="min-w-0">
-              <BrandWordmark primary="apocrypha" size="md" />
-              <span className="mt-2 block truncate font-mono text-[10px] leading-none text-text-muted">{groupLabel}</span>
-            </span>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[244px] flex-col border-r border-border bg-surface lg:flex">
+        <div className="px-4 pb-4 pt-5">
+          <Link href="/" className="flex items-center gap-3 px-1" aria-label="apocrypha ase home">
+            <BrandMark size={34} className="shrink-0" />
+            <BrandWordmark primary="apocrypha" size="md" />
           </Link>
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen(true)}
+            className="mt-3.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-2 text-left transition-colors hover:border-text-muted hover:bg-surface-hover"
+            aria-label={`Switch group. Current: ${fullGroupLabel}`}
+            aria-haspopup="dialog"
+          >
+            <span className="min-w-0 font-mono text-[11px] font-medium leading-4 text-text-secondary">
+              {activeGroup ? fullGroupLabel : copy.nav.chooseGroup}
+            </span>
+            <ChevronDown size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
+          </button>
         </div>
-        <div className="hairline mx-5" />
-        <nav className="mt-5 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main navigation">
+        <div className="hairline mx-4" />
+        <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const active = isRouteActive(pathname, item.href);
             return (
@@ -175,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               >
                 <span className="w-5 font-mono text-[10px] tabular-nums text-text-muted">{item.index}</span>
-                <span>{item.label}</span>
+                <span>{navLabelMap[item.href] ?? item.label}</span>
                 {active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" /> : null}
               </Link>
             );
@@ -191,24 +193,36 @@ export function AppShell({ children }: { children: ReactNode }) {
             disabled={signingOut}
           >
             {signingOut ? <Spinner size={14} /> : <LogOut size={14} aria-hidden="true" />}
-            Sign out
+            {copy.nav.signOut}
           </button>
         </div>
       </aside>
 
-      <div className="lg:pl-[236px]">
+      <div className="lg:pl-[244px]">
         <header
           className="sticky top-0 z-40 border-b border-border bg-bg px-4 sm:px-6 lg:hidden"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
         >
-          <div className="flex h-14 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5" aria-label="condica ase home">
+          <div className="flex h-14 items-center justify-between gap-2">
+            <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="apocrypha ase home">
               <BrandMark size={27} knockout="var(--bg)" className="shrink-0" />
-              <BrandWordmark primary="condica" size="sm" />
+              <BrandWordmark primary="apocrypha" size="sm" />
             </Link>
-            <Link href="/log" className="btn btn-ghost btn-icon" aria-label="Open quick log">
-              <NotebookPen size={18} aria-hidden="true" />
-            </Link>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen(true)}
+                className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text"
+                aria-label={`Switch group. Current: ${fullGroupLabel}`}
+                aria-haspopup="dialog"
+              >
+                <span>{activeGroup ? compactGroupLabel : "Group"}</span>
+                <ChevronDown size={13} className="text-text-muted" aria-hidden="true" />
+              </button>
+              <Link href="/log" className="btn btn-ghost btn-icon" aria-label="Open quick log">
+                <NotebookPen size={18} aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </header>
 
@@ -218,12 +232,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="offline-banner sticky z-30 flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs leading-5 text-text-muted"
           >
             <WifiOff size={13} aria-hidden="true" />
-            Offline. Shared edits are locked until the connection returns.
+            {copy.nav.offline}
           </div>
         ) : null}
 
         <main id="main" className="mx-auto w-full max-w-[1360px] px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-9 xl:px-10">
-          {children}
+          {groupLoading ? <PageLoader /> : needsOnboarding ? <OnboardingView /> : children}
         </main>
       </div>
 
@@ -247,7 +261,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 {active ? <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" aria-hidden="true" /> : null}
                 <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
-                <span>{item.label}</span>
+                <span>{mobileLabelMap[item.href] ?? item.label}</span>
               </Link>
             );
           })}
@@ -263,12 +277,27 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             {moreActive || moreOpen ? <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" aria-hidden="true" /> : null}
             <Ellipsis size={20} strokeWidth={1.9} aria-hidden="true" />
-            <span>More</span>
+            <span>{copy.mobileTabs.more}</span>
           </button>
         </div>
       </nav>
 
-      <Drawer open={moreOpen} onClose={() => setMoreOpen(false)} eyebrow={`${groupLabel}`} title="More">
+      <Drawer open={moreOpen} onClose={() => setMoreOpen(false)} eyebrow={fullGroupLabel} title={copy.nav.more}>
+        <button
+          type="button"
+          onClick={() => {
+            setMoreOpen(false);
+            setSwitcherOpen(true);
+          }}
+          className="mb-4 flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2 text-left transition-colors hover:bg-surface-hover"
+        >
+          <span className="font-mono text-xs font-medium text-text">{fullGroupLabel}</span>
+          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-accent-ink">
+            {copy.nav.switchGroup}
+            <ChevronDown size={13} aria-hidden="true" />
+          </span>
+        </button>
+
         <div className="flex flex-col gap-1">
           {MORE_ITEMS.map((item) => {
             const active = isRouteActive(pathname, item.href);
@@ -287,14 +316,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-bg text-text-muted">
                   <Icon size={17} aria-hidden="true" />
                 </span>
-                <span className="flex-1 text-sm font-medium">{item.label}</span>
+                <span className="flex-1 text-sm font-medium">{navLabelMap[item.href] ?? item.label}</span>
                 <span className="font-mono text-[10px] text-text-muted">{item.index}</span>
               </Link>
             );
           })}
         </div>
         <div className="mt-6 border-t border-border pt-5">
-          <p className="eyebrow">signed in</p>
+          <p className="eyebrow">{copy.nav.signedIn}</p>
           <p className="mt-2 truncate text-sm font-medium text-text">{displayName || " "}</p>
           <p className="mt-1 truncate font-mono text-[10px] text-text-muted">{email || " "}</p>
           <button
@@ -304,10 +333,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             disabled={signingOut}
           >
             {signingOut ? <Spinner size={15} /> : <LogOut size={15} aria-hidden="true" />}
-            Sign out
+            {copy.nav.signOut}
           </button>
         </div>
       </Drawer>
+
+      <GroupSwitcherModal open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </div>
   );
 }

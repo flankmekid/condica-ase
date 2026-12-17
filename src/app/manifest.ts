@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "condica-ase",
-    short_name: "condica",
-    description: "Shared timetable, attendance tracking, and exam calendar for one ASE Bucharest student group.",
+    name: "apocrypha / ase",
+    short_name: "apocrypha",
+    description: "Shared timetable, attendance tracking, and exam calendar for ASE Bucharest student groups.",
     start_url: "/",
     scope: "/",
     display: "standalone",

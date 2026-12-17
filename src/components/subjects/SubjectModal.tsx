@@ -4,23 +4,35 @@ import { useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import {
+  initialRoomInlineValue,
+  resolveInlineRoomId,
+  RoomInlineField,
+  type RoomInlineValue
+} from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { SUBJECT_COLOR_PRESETS } from "@/lib/labels";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { SubjectRow } from "@/types/db";
+import type { RoomRow, SubjectRow } from "@/types/db";
 import { subjectFormSchema } from "@/lib/validation";
 
 export function SubjectModal({
   subject,
   semesterId,
+  groupId,
+  rooms,
+  canEditGroup,
   userId,
   onClose,
   onSaved
 }: {
   subject: SubjectRow | null;
   semesterId: string;
+  groupId: string;
+  rooms: RoomRow[];
+  canEditGroup: boolean;
   userId: string;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
@@ -32,29 +44,29 @@ export function SubjectModal({
   const [ectsCredits, setEctsCredits] = useState(
     subject?.ects_credits === null || subject?.ects_credits === undefined ? "" : String(subject.ects_credits)
   );
-  const [bursaEnabled, setBursaEnabled] = useState(subject?.bursa_enabled ?? false);
-  const [bursaTarget, setBursaTarget] = useState(String(subject?.bursa_target ?? 9));
+  const [roomValue, setRoomValue] = useState<RoomInlineValue>(() =>
+    initialRoomInlineValue(subject?.default_room_id, rooms)
+  );
   const [color, setColor] = useState(subject?.color ?? SUBJECT_COLOR_PRESETS[0].value);
-  const [isPersonal, setIsPersonal] = useState(subject?.is_personal ?? false);
+  const [isPersonal, setIsPersonal] = useState(subject ? subject.is_personal : !canEditGroup);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const online = useOnline();
   const { notify } = useToast();
-  const scopeLocked = Boolean(subject);
+  const scopeLocked = Boolean(subject) || !canEditGroup;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
+    const effectivePersonal = canEditGroup ? isPersonal : true;
     const parsed = subjectFormSchema.safeParse({
       semester_id: semesterId,
-      is_personal: isPersonal,
+      is_personal: effectivePersonal,
       name,
       short_name: shortName,
       professor_name: professorName,
       professor_email: professorEmail,
       ects_credits: ectsCredits,
-      bursa_enabled: bursaEnabled,
-      bursa_target: bursaTarget,
       color
     });
     if (!parsed.success) {
@@ -64,6 +76,15 @@ export function SubjectModal({
     setSaving(true);
     try {
       const supabase = getSupabaseBrowserClient();
+      const defaultRoomId = canEditGroup
+        ? await resolveInlineRoomId(supabase, {
+            groupId,
+            userId,
+            value: roomValue,
+            rooms
+          })
+        : rooms.find((room) => room.code.trim().toUpperCase() === roomValue.code.trim().toUpperCase())?.id ?? null;
+
       if (subject) {
         const { error } = await supabase
           .from("subjects")
@@ -72,9 +93,8 @@ export function SubjectModal({
             short_name: parsed.data.short_name,
             professor_name: parsed.data.professor_name,
             professor_email: parsed.data.professor_email,
+            default_room_id: defaultRoomId,
             ects_credits: parsed.data.ects_credits,
-            bursa_enabled: parsed.data.bursa_enabled,
-            bursa_target: parsed.data.bursa_target,
             color: parsed.data.color,
             updated_by: userId
           })
@@ -92,9 +112,8 @@ export function SubjectModal({
           short_name: parsed.data.short_name,
           professor_name: parsed.data.professor_name,
           professor_email: parsed.data.professor_email,
+          default_room_id: defaultRoomId,
           ects_credits: parsed.data.ects_credits,
-          bursa_enabled: parsed.data.bursa_enabled,
-          bursa_target: parsed.data.bursa_target,
           color: parsed.data.color,
           created_by: userId,
           updated_by: userId
@@ -102,7 +121,7 @@ export function SubjectModal({
         if (error) {
           throw new Error(error.message);
         }
-        notify(`${parsed.data.name} added to the timetable.`);
+        notify(`${parsed.data.name} added.`);
       }
       await onSaved();
     } catch (saveError) {
@@ -124,7 +143,9 @@ export function SubjectModal({
       description={
         subject
           ? "Changes are visible to everyone who can access this subject."
-          : "Shared subjects appear for the whole group. Personal ones stay on your account."
+          : canEditGroup
+            ? "Shared subjects appear for the whole group. Personal ones stay on your account."
+            : "Personal subjects (like Sport or electives) stay private on your account."
       }
       footer={
         <>
@@ -203,59 +224,37 @@ export function SubjectModal({
           </div>
         </div>
 
-        <fieldset>
-          <legend className="label">ECTS & bursă</legend>
-          <div className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
-            <div>
-              <label htmlFor="subject-ects" className="label">
-                ECTS credits
-              </label>
-              <input
-                id="subject-ects"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={60}
-                step={1}
-                className="input font-mono tabular-nums"
-                value={ectsCredits}
-                onChange={(event) => setEctsCredits(event.target.value)}
-                placeholder="6"
-                disabled={saving}
-              />
-            </div>
-            <div>
-              <span className="label">bursă</span>
-              <div className="flex items-center gap-3">
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-xs font-medium text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={bursaEnabled}
-                    onChange={(event) => setBursaEnabled(event.target.checked)}
-                    disabled={saving}
-                  />
-                  Track bursă
-                </label>
-                <label className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="font-mono text-[10px] uppercase text-text-muted">target</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={10}
-                    step={0.01}
-                    className="input font-mono tabular-nums"
-                    value={bursaTarget}
-                    onChange={(event) => setBursaTarget(event.target.value)}
-                    disabled={saving || !bursaEnabled}
-                    aria-label="Bursă target grade"
-                  />
-                </label>
-              </div>
-            </div>
+        <div className="grid gap-4 sm:grid-cols-[140px_minmax(0,1fr)]">
+          <div>
+            <label htmlFor="subject-ects" className="label">
+              ECTS credits
+            </label>
+            <input
+              id="subject-ects"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={60}
+              step={1}
+              className="input font-mono tabular-nums"
+              value={ectsCredits}
+              onChange={(event) => setEctsCredits(event.target.value)}
+              placeholder="6"
+              disabled={saving}
+            />
+            <p className="hint">Bursă target is configured privately in the Grade calculator.</p>
           </div>
-          <p className="hint">Credits weight the projected average. The target feeds the exam calculator.</p>
-        </fieldset>
+          <div>
+            <RoomInlineField
+              label="default room code (optional)"
+              value={roomValue}
+              rooms={rooms}
+              onChange={setRoomValue}
+              disabled={saving}
+              canCreate={canEditGroup}
+            />
+          </div>
+        </div>
 
         <fieldset>
           <legend className="label">scope</legend>
@@ -266,7 +265,7 @@ export function SubjectModal({
               onClick={() => setIsPersonal(false)}
               disabled={scopeLocked || saving}
               className={cn(
-                "rounded-md border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                "rounded-md border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                 !isPersonal ? "border-accent bg-accent-soft text-text" : "border-border text-text-muted hover:bg-surface-hover"
               )}
             >
@@ -287,7 +286,11 @@ export function SubjectModal({
               <span className="mt-0.5 block text-xs leading-5 text-text-muted">Sport, electives, private trackables</span>
             </button>
           </div>
-          {scopeLocked ? <p className="hint">Scope is fixed after creation so shared data stays predictable.</p> : null}
+          {!canEditGroup && !subject ? (
+            <p className="hint">Only Editors, Șef de grupă, and Șef de serie can add group-wide subjects.</p>
+          ) : subject ? (
+            <p className="hint">Scope is fixed after creation so shared data stays predictable.</p>
+          ) : null}
         </fieldset>
 
         <fieldset>

@@ -1,5 +1,36 @@
 export const BUCHAREST_TZ = "Europe/Bucharest";
 export const DAY_MS = 86400000;
+export type DateLocale = "ro-RO" | "en-GB";
+
+export function isoToDmy(value: string | null | undefined): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "";
+  }
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+export function dmyToIso(value: string): string | null {
+  const clean = value.trim();
+  if (!clean) {
+    return null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return isValidDateString(clean) ? clean : null;
+  }
+  const match = clean.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (!match) {
+    return null;
+  }
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const iso = `${year}-${pad2(month)}-${pad2(day)}`;
+  return isValidDateString(iso) ? iso : null;
+}
 
 export type ZonedParts = {
   year: number;
@@ -139,49 +170,49 @@ function capitalize(value: string): string {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
 
-function dateFormatter(options: Intl.DateTimeFormatOptions, locale = "ro-RO"): Intl.DateTimeFormat {
+function dateFormatter(options: Intl.DateTimeFormatOptions, locale: DateLocale = "ro-RO"): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
 }
 
-export function formatDateLong(value: string): string {
+export function formatDateLong(value: string, locale: DateLocale = "ro-RO"): string {
   return capitalize(
-    dateFormatter({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(parseDateOnly(value))
+    dateFormatter({ weekday: "long", day: "numeric", month: "long", year: "numeric" }, locale).format(parseDateOnly(value))
   );
 }
 
-export function formatDateMedium(value: string): string {
-  return dateFormatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseDateOnly(value));
+export function formatDateMedium(value: string, locale: DateLocale = "ro-RO"): string {
+  return dateFormatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }, locale).format(parseDateOnly(value));
 }
 
-export function formatDateShort(value: string): string {
-  return dateFormatter({ day: "numeric", month: "short" }).format(parseDateOnly(value));
+export function formatDateShort(value: string, locale: DateLocale = "ro-RO"): string {
+  return dateFormatter({ day: "numeric", month: "short" }, locale).format(parseDateOnly(value));
 }
 
-export function formatWeekdayShort(value: string): string {
-  return dateFormatter({ weekday: "short" }).format(parseDateOnly(value)).replace(".", "");
+export function formatWeekdayShort(value: string, locale: DateLocale = "ro-RO"): string {
+  return dateFormatter({ weekday: "short" }, locale).format(parseDateOnly(value)).replace(".", "");
 }
 
-export function formatWeekdayLong(value: string): string {
-  return capitalize(dateFormatter({ weekday: "long" }).format(parseDateOnly(value)));
+export function formatWeekdayLong(value: string, locale: DateLocale = "ro-RO"): string {
+  return capitalize(dateFormatter({ weekday: "long" }, locale).format(parseDateOnly(value)));
 }
 
-export function formatWeekRange(start: string, end: string): string {
+export function formatWeekRange(start: string, end: string, locale: DateLocale = "ro-RO"): string {
   const startDate = parseDateOnly(start);
   const endDate = parseDateOnly(end);
   const sameMonth = startDate.getUTCMonth() === endDate.getUTCMonth();
   const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
   if (sameMonth && sameYear) {
-    const monthYear = dateFormatter({ month: "long", year: "numeric" }).format(startDate);
+    const monthYear = dateFormatter({ month: "long", year: "numeric" }, locale).format(startDate);
     return `${startDate.getUTCDate()}–${endDate.getUTCDate()} ${monthYear}`;
   }
-  return `${formatDateShort(start)} – ${formatDateShort(end)} ${endDate.getUTCFullYear()}`;
+  return `${formatDateShort(start, locale)} – ${formatDateShort(end, locale)} ${endDate.getUTCFullYear()}`;
 }
 
-export function formatMonthYear(value: string): string {
-  return capitalize(dateFormatter({ month: "long", year: "numeric" }).format(parseDateOnly(value)));
+export function formatMonthYear(value: string, locale: DateLocale = "ro-RO"): string {
+  return capitalize(dateFormatter({ month: "long", year: "numeric" }, locale).format(parseDateOnly(value)));
 }
 
-export function formatTimestamp(value: string, now: Date = new Date()): string {
+export function formatTimestamp(value: string, now: Date = new Date(), locale: DateLocale = "ro-RO"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
@@ -197,15 +228,15 @@ export function formatTimestamp(value: string, now: Date = new Date()): string {
   if (getZonedParts(date).year !== getZonedParts(now).year) {
     options.year = "numeric";
   }
-  return new Intl.DateTimeFormat("ro-RO", options).format(date);
+  return new Intl.DateTimeFormat(locale, options).format(date);
 }
 
-export function formatTimestampLong(value: string): string {
+export function formatTimestampLong(value: string, locale: DateLocale = "ro-RO"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: BUCHAREST_TZ,
     day: "numeric",
     month: "long",
@@ -228,12 +259,12 @@ export function bucharestDateTimeParts(value: string): { date: string; time: str
   };
 }
 
-export function formatExamTimestamp(value: string): string {
+export function formatExamTimestamp(value: string, locale: DateLocale = "ro-RO"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: BUCHAREST_TZ,
     weekday: "short",
     day: "numeric",
@@ -245,12 +276,12 @@ export function formatExamTimestamp(value: string): string {
   }).format(date);
 }
 
-export function formatExamTime(value: string): string {
+export function formatExamTime(value: string, locale: DateLocale = "ro-RO"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  return new Intl.DateTimeFormat("ro-RO", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: BUCHAREST_TZ,
     hour: "2-digit",
     minute: "2-digit",

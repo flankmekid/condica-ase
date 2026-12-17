@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -7,15 +8,16 @@ import {
   Image as ImageIcon,
   Minus,
   Plus,
+  SlidersHorizontal,
   Trash2
 } from "lucide-react";
+import { InfoTip } from "@/components/InfoTip";
+import { useI18n } from "@/components/LanguageProvider";
 import { buttonClass, cn, Spinner } from "@/components/ui";
-import { RANK_LABEL, type AttendanceSummary } from "@/lib/attendance";
+import { type AttendanceSummary } from "@/lib/attendance";
 import {
   ATTENDANCE_SOURCE_LABEL,
   ATTENDANCE_STATUS_CLASS,
-  ATTENDANCE_STATUS_LABEL,
-  COMPONENT_KIND_LABEL,
   RANK_PILL_CLASS,
   componentDisplayName
 } from "@/lib/labels";
@@ -49,6 +51,32 @@ export function AttendanceCard({
   onDeleteLog: (log: AttendanceLogRow) => void;
   proofLoadingId: string | null;
 }) {
+  const { copy, locale } = useI18n();
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const adjustRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!adjustOpen) {
+      return;
+    }
+    function handleOutside(event: MouseEvent) {
+      if (adjustRef.current && !adjustRef.current.contains(event.target as Node)) {
+        setAdjustOpen(false);
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setAdjustOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [adjustOpen]);
+
   const displayName = componentDisplayName(component);
   const minusKey = `${component.id}:-1`;
   const plusKey = `${component.id}:1`;
@@ -58,6 +86,7 @@ export function AttendanceCard({
   const blocked = !online || adjustingKey !== null;
   const showBonusReached =
     !summary.bonusLabel && summary.bonusAchieved && summary.bonusThreshold !== null && summary.bonusThreshold > 0;
+  const hasBadges = summary.overdrive || Boolean(summary.bonusLabel) || showBonusReached;
 
   return (
     <article className="panel flex flex-col p-4 sm:p-5">
@@ -65,28 +94,28 @@ export function AttendanceCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold leading-snug tracking-[-0.015em] text-text">{displayName}</h3>
-            <span className="tag tone-muted">{COMPONENT_KIND_LABEL[component.kind]}</span>
+            <span className="tag tone-muted">{copy.componentKind[component.kind]}</span>
           </div>
           {component.bonus_note ? (
             <p className="mt-1.5 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <span
-            className={cn(
-              "tag tag-square tabular-nums",
-              summary.streak > 0 ? "streak-pill" : "tone-muted"
-            )}
-            title="Current consecutive signed streak"
-          >
-            {summary.streak}x
-          </span>
-          <span
-            className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}
-            title={RANK_LABEL[summary.rank]}
-          >
-            {summary.rank} · {summary.label}
-          </span>
+          <InfoTip tip={copy.arcadeTips.cardStreak} align="right">
+            <span
+              className={cn(
+                "tag tag-square tabular-nums",
+                summary.streak > 0 ? "streak-pill" : "tone-muted"
+              )}
+            >
+              {summary.streak}x
+            </span>
+          </InfoTip>
+          <InfoTip tip={copy.arcadeTips.cardRank} align="right">
+            <span className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}>
+              {summary.rank} / {summary.label}
+            </span>
+          </InfoTip>
         </div>
       </div>
 
@@ -96,14 +125,22 @@ export function AttendanceCard({
             <span className="text-3xl font-semibold tracking-[-0.05em] text-text">{summary.attended}</span>
             <span className="text-lg text-text-muted"> / {summary.requiredCount}</span>
           </p>
-          <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">attended / required</p>
+          <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">{copy.attendance.attendedRequired}</p>
           <p className="mt-1 font-mono text-[10px] leading-4 text-text-muted">
             {summary.ratioPercent}% of {summary.counted} counted
           </p>
         </div>
         <div className="text-right font-mono text-[10px] leading-5 text-text-muted">
-          <p>{summary.remaining} sessions remaining</p>
-          {summary.requiredCount > 0 ? <p>{summary.slack} slack</p> : <p>no minimum set</p>}
+          <p>
+            {summary.remaining} {copy.attendance.remaining}
+          </p>
+          {summary.requiredCount > 0 ? (
+            <p>
+              {summary.slack} {copy.attendance.slack}
+            </p>
+          ) : (
+            <p>{copy.attendance.noMinimum}</p>
+          )}
         </div>
       </div>
 
@@ -128,62 +165,95 @@ export function AttendanceCard({
         />
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {summary.overdrive ? <span className="tag tone-accent">overdrive</span> : null}
-        {summary.bonusLabel ? <span className="tag tone-track">{summary.bonusLabel}</span> : null}
-        {showBonusReached ? (
-          <span className="tag tone-safe">bonus threshold {summary.bonusThreshold} reached</span>
-        ) : null}
-        {summary.bonusThreshold === null ? <span className="tag tone-muted">no bonus threshold</span> : null}
-      </div>
+      {hasBadges ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {summary.overdrive ? (
+            <InfoTip tip={copy.arcadeTips.overdrive} align="left">
+              <span className="tag tone-accent">{copy.attendance.overdrive}</span>
+            </InfoTip>
+          ) : null}
+          {summary.bonusLabel ? <span className="tag tone-track">{summary.bonusLabel}</span> : null}
+          {showBonusReached ? (
+            <span className="tag tone-safe">bonus threshold {summary.bonusThreshold} reached</span>
+          ) : null}
+        </div>
+      ) : null}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-        <span className="eyebrow mr-1">catch-up</span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5">
         <button
           type="button"
-          className={buttonClass("secondary")}
-          onClick={() => onAdjust(-1)}
-          disabled={blocked || summary.attended === 0}
-          aria-label={`Remove one attended session from ${displayName}`}
-          title={summary.attended === 0 ? "Nothing to remove yet." : "Remove one attended session."}
-        >
-          {minusBusy ? <Spinner /> : <Minus size={14} aria-hidden="true" />}
-          1
-        </button>
-        <button
-          type="button"
-          className={buttonClass("secondary")}
-          onClick={() => onAdjust(1)}
-          disabled={blocked}
-          aria-label={`Add one attended session to ${displayName}`}
-        >
-          {plusBusy ? <Spinner /> : <Plus size={14} aria-hidden="true" />}
-          1
-        </button>
-        <button
-          type="button"
-          className={buttonClass("ghost", "sm", "ml-auto")}
+          className={buttonClass("secondary", "sm")}
           onClick={onOpenLog}
           disabled={!online || adjusting}
         >
           <Plus size={14} aria-hidden="true" />
-          Log guest / make-up
+          {copy.attendance.logGuestMakeup}
         </button>
-      </div>
-      <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">
-        catch-up adjustments are recorded as manual; -1 is disabled at zero.
-      </p>
 
-      <div className="mt-4 border-t border-border pt-3">
+        <div ref={adjustRef} className="relative">
+          <button
+            type="button"
+            className={cn(
+              buttonClass("ghost", "sm"),
+              adjustOpen ? "border-border bg-surface-hover text-text" : ""
+            )}
+            onClick={() => setAdjustOpen((current) => !current)}
+            aria-expanded={adjustOpen}
+            aria-haspopup="dialog"
+          >
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            {copy.attendance.adjust}
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+
+          {adjustOpen ? (
+            <div
+              role="dialog"
+              aria-label={`${displayName} manual catch-up`}
+              className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-lg"
+            >
+              <p className="eyebrow">{copy.attendance.catchUp}</p>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm", "w-full")}
+                  onClick={() => onAdjust(-1)}
+                  disabled={blocked || summary.attended === 0}
+                  aria-label={`Remove one attended session from ${displayName}`}
+                  title={summary.attended === 0 ? "Nothing to remove yet." : "Remove one attended session."}
+                >
+                  {minusBusy ? <Spinner size={13} /> : <Minus size={14} aria-hidden="true" />}
+                  1
+                </button>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm", "w-full")}
+                  onClick={() => onAdjust(1)}
+                  disabled={blocked}
+                  aria-label={`Add one attended session to ${displayName}`}
+                >
+                  {plusBusy ? <Spinner size={13} /> : <Plus size={14} aria-hidden="true" />}
+                  1
+                </button>
+              </div>
+              <p className="mt-2.5 font-mono text-[10px] leading-4 text-text-muted">
+                {copy.attendance.catchUpHint}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-3 border-t border-border pt-2.5">
         <button
           type="button"
-          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-1 text-left text-sm font-medium text-text-secondary transition-colors hover:text-text"
+          className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-1 text-left text-sm font-medium text-text-secondary transition-colors hover:text-text"
           onClick={onToggle}
           aria-expanded={expanded}
         >
           <span className="inline-flex items-center gap-2">
             <History size={14} aria-hidden="true" />
-            log history
+            {copy.attendance.logHistory}
             <span className="meta">{logs.length}</span>
           </span>
           {expanded ? (
@@ -208,10 +278,10 @@ export function AttendanceCard({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-mono text-[11px] leading-5 text-text-secondary">
-                            {formatDateMedium(log.session_date)}
+                            {formatDateMedium(log.session_date, locale)}
                           </span>
                           <span className={cn("tag", ATTENDANCE_STATUS_CLASS[log.status])}>
-                            {ATTENDANCE_STATUS_LABEL[log.status]}
+                            {copy.attendanceStatus[log.status]}
                           </span>
                           {log.status === "manual" ? (
                             <span className="meta">{log.delta > 0 ? "+1" : "-1"}</span>
@@ -234,7 +304,7 @@ export function AttendanceCard({
                             className={buttonClass("ghost", "sm")}
                             onClick={() => onViewProof(log)}
                             disabled={proofBusy}
-                            aria-label={`Open photo proof for ${formatDateMedium(log.session_date)}`}
+                            aria-label={`Open photo proof for ${formatDateMedium(log.session_date, locale)}`}
                           >
                             {proofBusy ? <Spinner size={13} /> : <ImageIcon size={13} aria-hidden="true" />}
                             proof
@@ -245,7 +315,7 @@ export function AttendanceCard({
                           className={buttonClass("ghost", "sm", "btn-icon")}
                           onClick={() => onDeleteLog(log)}
                           disabled={!online}
-                          aria-label={`Delete attendance log for ${formatDateMedium(log.session_date)}`}
+                          aria-label={`Delete attendance log for ${formatDateMedium(log.session_date, locale)}`}
                         >
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
