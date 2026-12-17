@@ -77,10 +77,20 @@ export function GroupProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleProfileUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ displayName?: string }>).detail;
-      if (detail?.displayName) {
-        setProfile((current) => (current ? { ...current, display_name: detail.displayName! } : current));
+      const detail = (event as CustomEvent<{ displayName?: string; avatarPath?: string | null }>).detail;
+      if (!detail) {
+        return;
       }
+      setProfile((current) => {
+        if (!current) {
+          return current;
+        }
+        return {
+          ...current,
+          display_name: detail.displayName ?? current.display_name,
+          avatar_path: detail.avatarPath !== undefined ? detail.avatarPath : current.avatar_path
+        };
+      });
     };
     window.addEventListener("condica:profile-updated", handleProfileUpdated);
     return () => window.removeEventListener("condica:profile-updated", handleProfileUpdated);

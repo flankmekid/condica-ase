@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -15,7 +15,9 @@ import {
 } from "lucide-react";
 import { DateInput } from "@/components/DateInput";
 import { useGroup } from "@/components/GroupProvider";
+import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
+import { StaggerReveal } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui";
 import { findSessionLog, saveSessionWithProof } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
+import { pulseElement } from "@/lib/motion";
 import {
   ATTENDANCE_SOURCE_LABEL,
   ATTENDANCE_STATUS_CLASS,
@@ -105,6 +108,8 @@ function QuickLogForm({
   const [savingStatus, setSavingStatus] = useState<"present" | "absent" | "no_sheet" | null>(null);
   const online = useOnline();
   const { notify } = useToast();
+  const { reducedMotion } = useMotion();
+  const actionButtonRefs = useRef<Partial<Record<"present" | "absent" | "no_sheet", HTMLButtonElement | null>>>({});
 
   async function saveWithStatus(status: "present" | "absent" | "no_sheet") {
     if (!online || savingStatus) {
@@ -147,6 +152,7 @@ function QuickLogForm({
       }
       setProofFile(null);
       setFileInputKey((current) => current + 1);
+      pulseElement(actionButtonRefs.current[status] ?? null, { scale: 1.06, reduced: reducedMotion });
       onSaved(result.log);
     } catch (saveError) {
       setFormError(getErrorMessage(saveError));
@@ -166,7 +172,8 @@ function QuickLogForm({
 
       {!online ? <p className="hint mb-4">Offline. Reconnect to save attendance.</p> : null}
 
-      <section className="panel overflow-hidden">
+      <StaggerReveal>
+        <section data-reveal className="panel overflow-hidden">
         <div className="border-b border-border p-5">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -309,6 +316,9 @@ function QuickLogForm({
                 return (
                   <button
                     key={action.status}
+                    ref={(el) => {
+                      actionButtonRefs.current[action.status] = el;
+                    }}
                     type="button"
                     onClick={() => void saveWithStatus(action.status)}
                     disabled={!online || savingStatus !== null}
@@ -349,7 +359,7 @@ function QuickLogForm({
         </form>
       </section>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div data-reveal className="mt-5 flex flex-wrap items-center gap-2">
         <Link href="/log" className={buttonClass("ghost", "sm")}>
           <NotebookPen size={14} aria-hidden="true" />
           Choose another session
@@ -359,6 +369,7 @@ function QuickLogForm({
           Back to attendance
         </Link>
       </div>
+      </StaggerReveal>
     </div>
   );
 }

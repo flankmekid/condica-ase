@@ -1,4 +1,14 @@
-import type { AttendanceStatus, ComponentKind, ExamType, ExceptionType, ScheduleParity } from "@/types/db";
+import type {
+  AttendanceSource,
+  AttendanceStatus,
+  ChangeAction,
+  ChangeEntityType,
+  ComponentKind,
+  ExamType,
+  ExceptionType,
+  ScheduleParity
+} from "@/types/db";
+import type { AttendanceRank } from "@/lib/attendance";
 import type { DateLocale } from "@/lib/time";
 
 export type LanguageMode = "hybrid" | "en" | "ro";
@@ -15,6 +25,10 @@ export function localeForMode(mode: LanguageMode): DateLocale {
 
 export function htmlLangForMode(mode: LanguageMode): "ro" | "en" {
   return mode === "ro" ? "ro" : "en";
+}
+
+export function formatRankDisplay(rank: AttendanceRank): string {
+  return rank === "FC" ? "FULL COMBO" : rank;
 }
 
 export interface CopyBundle {
@@ -34,6 +48,8 @@ export interface CopyBundle {
     switchGroup: string;
     chooseGroup: string;
     offline: string;
+    showEmail: string;
+    hideEmail: string;
   };
   mobileTabs: {
     today: string;
@@ -58,7 +74,6 @@ export interface CopyBundle {
     activeSemester: string;
     shorthand: string;
     shorthandBody: string;
-    arcadeLegend: string;
     noSessions: string;
     noSessionsDesc: string;
     examSessionTag: string;
@@ -69,6 +84,7 @@ export interface CopyBundle {
     openExams: string;
     examMeta: string;
     countedSeparately: string;
+    dayFullCombo: string;
   };
   week: {
     label: string;
@@ -88,11 +104,11 @@ export interface CopyBundle {
   attendance: {
     label: string;
     title: string;
-    description: string;
     overallRank: string;
     fcSubjects: string;
     bestStreak: string;
     attendedRequired: string;
+    ofCounted: (percent: number, counted: number) => string;
     remaining: string;
     slack: string;
     noMinimum: string;
@@ -101,13 +117,20 @@ export interface CopyBundle {
     catchUp: string;
     catchUpHint: string;
     logHistory: string;
-    arcadeLegend: string;
     overdrive: string;
+    componentOne: string;
+    componentMany: string;
+    bonusLeft: (count: number) => string;
+    bonusReached: (threshold: number) => string;
+    requiredMet: string;
+    skipsLeft: (count: number) => string;
+    shortBy: (count: number) => string;
+    noLogsYet: string;
+    proof: string;
   };
   exams: {
     label: string;
     title: string;
-    description: string;
     gradeCalculator: string;
     addExam: string;
     upcoming: string;
@@ -127,6 +150,63 @@ export interface CopyBundle {
     today: string;
     tomorrow: string;
     inDays: (days: number) => string;
+    updated: string;
+    floor: string;
+    allocated: (pct: number) => string;
+    weightMissing: string;
+    obtained: (val: string) => string;
+  };
+  rooms: {
+    label: string;
+    title: string;
+    newRoom: string;
+    addFirstRoom: string;
+    searchPlaceholder: string;
+    roomOne: string;
+    roomMany: string;
+    of: string;
+    buildingUnset: string;
+    floor: string;
+    floorUnset: string;
+    updated: string;
+    noRoomsTitle: string;
+    noMatchTitle: string;
+    clearSearch: string;
+  };
+  subjects: {
+    label: string;
+    title: string;
+    newSubject: string;
+    newPersonalSubject: string;
+    subjectOne: string;
+    subjectMany: string;
+    shared: string;
+    personal: string;
+    components: string;
+    addComponent: string;
+    resources: string;
+    addLink: string;
+    required: string;
+    available: string;
+    bonusAt: string;
+    seriesSync: string;
+    noComponents: string;
+    noLinks: string;
+    examOne: string;
+    examMany: string;
+  };
+  history: {
+    label: string;
+    title: string;
+    entries: string;
+    revert: string;
+    loadOlder: string;
+    noEditsTitle: string;
+    system: string;
+    unknownMember: string;
+    moreFields: (count: number) => string;
+    actions: Record<ChangeAction, string>;
+    entities: Record<ChangeEntityType, string>;
   };
   calculator: {
     eyebrow: string;
@@ -143,15 +223,49 @@ export interface CopyBundle {
   settings: {
     label: string;
     title: string;
-    description: string;
+    profileTitle: string;
+    avatarLabel: string;
+    uploadPhoto: string;
+    changePhoto: string;
+    removePhoto: string;
+    displayName: string;
+    studentEmail: string;
+    saveProfile: string;
+    appearanceTitle: string;
+    dark: string;
+    light: string;
     language: string;
-    languageHint: string;
     langHybrid: string;
     langHybridSub: string;
     langEn: string;
     langEnSub: string;
     langRo: string;
     langRoSub: string;
+    groupTitle: string;
+    activeGroup: string;
+    groupCode: string;
+    pendingRequests: string;
+    noPendingRequests: string;
+    approve: string;
+    inviteCodes: string;
+    maxUses: string;
+    expiry: string;
+    generateCode: string;
+    copy: string;
+    copied: string;
+    members: string;
+    showEmails: string;
+    hideEmails: string;
+    semesterTitle: string;
+    activeTag: string;
+    semesterBreaks: string;
+    addBreak: string;
+    allSemesters: string;
+    newSemester: string;
+    activate: string;
+    remindersTitle: string;
+    installTitle: string;
+    installSubtitle: string;
   };
   datePicker: {
     placeholder: string;
@@ -175,6 +289,7 @@ export interface CopyBundle {
   examTypeLabel: Record<ExamType, string>;
   examTypeTag: Record<ExamType, string>;
   attendanceStatus: Record<AttendanceStatus, string>;
+  attendanceSource: Record<AttendanceSource, string>;
   componentKind: Record<ComponentKind, string>;
   exceptionType: Record<ExceptionType, string>;
   parity: Record<ScheduleParity, string>;
@@ -196,7 +311,9 @@ const HYBRID_COPY: CopyBundle = {
     signedIn: "signed in",
     switchGroup: "switch",
     chooseGroup: "Choose ASE group",
-    offline: "Offline. Shared edits are locked until the connection returns."
+    offline: "Offline. Shared edits are locked until the connection returns.",
+    showEmail: "Show email",
+    hideEmail: "Hide email"
   },
   mobileTabs: {
     today: "Today",
@@ -221,10 +338,9 @@ const HYBRID_COPY: CopyBundle = {
     activeSemester: "active semester",
     shorthand: "shorthand",
     shorthandBody:
-      "Signed adds one to attended and counted. Missed counts in the total only. No sheet never breaks a streak, and a make-up offsets an earlier missed session.",
-    arcadeLegend: "DAY FC = all classes signed · COMBO = back-to-back signed · Overdrive = above target · Rank S/A/B/C = attendance rate.",
+      "Signed = +1 attended & counted. Missed = counted only. No sheet keeps your streak; make-ups offset earlier misses.",
     noSessions: "No sessions today.",
-    noSessionsDesc: "The timetable is clear. Check the week to see what is coming.",
+    noSessionsDesc: "Check the week view to see what is coming up.",
     examSessionTag: "Sesiune",
     weekWord: "week",
     oddWeek: "odd week",
@@ -232,7 +348,8 @@ const HYBRID_COPY: CopyBundle = {
     viewWeek: "View the week",
     openExams: "Open exams",
     examMeta: "scheduled exam",
-    countedSeparately: "counted separately from attendance"
+    countedSeparately: "counted separately from attendance",
+    dayFullCombo: "DAY FULL COMBO"
   },
   week: {
     label: "week",
@@ -252,27 +369,33 @@ const HYBRID_COPY: CopyBundle = {
   attendance: {
     label: "attendance",
     title: "Attendance",
-    description:
-      "A private ledger for the whole semester: what you have, what remains, your ranks, streaks, and how many skips the calendar can still absorb.",
     overallRank: "overall rank",
-    fcSubjects: "fc subjects",
+    fcSubjects: "full combo",
     bestStreak: "best streak",
     attendedRequired: "attended / required",
+    ofCounted: (percent, counted) => `${percent}% of ${counted} counted`,
     remaining: "sessions remaining",
     slack: "slack",
     noMinimum: "no minimum set",
     logGuestMakeup: "Log guest / make-up",
     adjust: "Adjust",
     catchUp: "catch-up",
-    catchUpHint: "Manual catch-up adjustment; -1 is disabled at zero.",
+    catchUpHint: "Manual adjustment; -1 disabled at zero.",
     logHistory: "log history",
-    arcadeLegend: "FC (Full Combo) = 100% attended (3+ sessions) · S ≥ 90% · A ≥ 75% · B ≥ 60% · Overdrive = past required/bonus target.",
-    overdrive: "overdrive"
+    overdrive: "overdrive",
+    componentOne: "component",
+    componentMany: "components",
+    bonusLeft: (count) => `${count} left for bonus`,
+    bonusReached: (threshold) => `bonus threshold ${threshold} reached`,
+    requiredMet: "Required met",
+    skipsLeft: (count) => (count === 1 ? "1 skip left" : `${count} skips left`),
+    shortBy: (count) => `Short by ${count} — recovery needed`,
+    noLogsYet: "No logs for this component yet.",
+    proof: "proof"
   },
   exams: {
     label: "exams",
     title: "Sesiune",
-    description: "Every exam in one chronological line, with type, weight, passing math, and a credit-weighted projection.",
     gradeCalculator: "Grade calculator",
     addExam: "Add exam",
     upcoming: "upcoming",
@@ -291,7 +414,76 @@ const HYBRID_COPY: CopyBundle = {
     daysAgo: "days ago",
     today: "today",
     tomorrow: "tomorrow",
-    inDays: (days) => `in ${days} days`
+    inDays: (days) => `in ${days} days`,
+    updated: "updated",
+    floor: "floor",
+    allocated: (pct) => `${pct}% allocated`,
+    weightMissing: "weight missing",
+    obtained: (val) => `obtained ${val}`
+  },
+  rooms: {
+    label: "rooms",
+    title: "Rooms",
+    newRoom: "New room",
+    addFirstRoom: "Add the first room",
+    searchPlaceholder: "Search code, building, floor…",
+    roomOne: "room",
+    roomMany: "rooms",
+    of: "of",
+    buildingUnset: "building not set",
+    floor: "floor",
+    floorUnset: "floor not set",
+    updated: "updated",
+    noRoomsTitle: "No rooms yet.",
+    noMatchTitle: "No rooms match that search.",
+    clearSearch: "Clear search"
+  },
+  subjects: {
+    label: "subjects",
+    title: "Subjects",
+    newSubject: "New subject",
+    newPersonalSubject: "New personal subject",
+    subjectOne: "subject",
+    subjectMany: "subjects",
+    shared: "shared",
+    personal: "personal",
+    components: "components",
+    addComponent: "Add component",
+    resources: "resources",
+    addLink: "Add link",
+    required: "required",
+    available: "available",
+    bonusAt: "bonus at",
+    seriesSync: "Series sync",
+    noComponents: "No components yet.",
+    noLinks: "No links yet.",
+    examOne: "exam",
+    examMany: "exams"
+  },
+  history: {
+    label: "history",
+    title: "History",
+    entries: "entries",
+    revert: "Revert",
+    loadOlder: "Load older changes",
+    noEditsTitle: "No shared edits yet.",
+    system: "System",
+    unknownMember: "Unknown member",
+    moreFields: (count) => `+${count} more ${count === 1 ? "field" : "fields"}`,
+    actions: {
+      insert: "added",
+      update: "updated",
+      soft_delete: "deleted",
+      restore: "restored",
+      delete: "removed"
+    },
+    entities: {
+      subjects: "subject",
+      subject_components: "component",
+      schedule_slots: "slot",
+      schedule_exceptions: "override",
+      resource_links: "resource link"
+    }
   },
   calculator: {
     eyebrow: "grade simulator",
@@ -308,15 +500,49 @@ const HYBRID_COPY: CopyBundle = {
   settings: {
     label: "settings",
     title: "Settings",
-    description: "Your profile, appearance, language, active semester, group invites & roles, and reminder token.",
+    profileTitle: "Profile",
+    avatarLabel: "profile picture",
+    uploadPhoto: "Upload photo",
+    changePhoto: "Change photo",
+    removePhoto: "Remove",
+    displayName: "display name",
+    studentEmail: "student email",
+    saveProfile: "Save profile",
+    appearanceTitle: "Appearance",
+    dark: "Dark",
+    light: "Light",
     language: "language",
-    languageHint: "Stored on this device. Choose English UI with Romanian ASE terms/dates, full English, or full Romanian.",
     langHybrid: "EN + RO (ASE)",
     langHybridSub: "EN UI / RO dates",
     langEn: "English",
     langEnSub: "full english",
     langRo: "Română",
-    langRoSub: "complet română"
+    langRoSub: "complet română",
+    groupTitle: "Group, Invites & Roles",
+    activeGroup: "active group",
+    groupCode: "group code",
+    pendingRequests: "pending join requests",
+    noPendingRequests: "No pending requests.",
+    approve: "Approve",
+    inviteCodes: "invite codes",
+    maxUses: "max uses",
+    expiry: "expiry",
+    generateCode: "Generate code",
+    copy: "Copy",
+    copied: "Copied",
+    members: "members",
+    showEmails: "Show emails",
+    hideEmails: "Hide emails",
+    semesterTitle: "Active semester",
+    activeTag: "active",
+    semesterBreaks: "semester breaks",
+    addBreak: "Add break",
+    allSemesters: "all semesters",
+    newSemester: "New semester",
+    activate: "Activate",
+    remindersTitle: "OpenClaw reminders",
+    installTitle: "Install on phone",
+    installSubtitle: "Add apocrypha / ase to your home screen."
   },
   datePicker: {
     placeholder: "dd/mm/yyyy",
@@ -328,14 +554,14 @@ const HYBRID_COPY: CopyBundle = {
     weekdaysShort: ["L", "Ma", "Mi", "J", "V", "S", "D"]
   },
   arcadeTips: {
-    dayFc: "Day Full Combo: every scheduled class today is logged as Signed with zero misses.",
-    combo: "Current streak of back-to-back Signed classes today. 'No sheet' pauses without breaking it.",
-    overdrive: "Overdrive: you've passed the required minimum or reached the bonus attendance threshold.",
-    overallRank: "Your combined attendance rank across all counted sessions: FC (100%, 3+), S (≥90%), A (≥75%), B (≥60%), C (<60%).",
-    fcSubjects: "Number of subjects where you currently hold a 100% Full Combo (3+ counted sessions).",
-    bestStreak: "Longest consecutive Signed streak across any subject component this semester.",
-    cardStreak: "Consecutive Signed sessions for this component. 'No sheet' does not break the streak.",
-    cardRank: "Attendance grade for this component: FC = 100% (3+), S ≥ 90%, A ≥ 75%, B ≥ 60%, C < 60%."
+    dayFc: "100% signed today, zero misses.",
+    combo: "Back-to-back signed classes today.",
+    overdrive: "Above required or bonus target.",
+    overallRank: "FULL COMBO 100% (3+) · S ≥90% · A ≥75% · B ≥60% · C <60%",
+    fcSubjects: "Subjects at 100% FULL COMBO (3+ sessions).",
+    bestStreak: "Longest consecutive Signed streak.",
+    cardStreak: "Consecutive Signed sessions.",
+    cardRank: "FULL COMBO 100% (3+) · S ≥90% · A ≥75% · B ≥60% · C <60%"
   },
   examTypeLabel: {
     partial: "Parțial",
@@ -354,6 +580,12 @@ const HYBRID_COPY: CopyBundle = {
     absent: "Missed",
     no_sheet: "No sheet",
     manual: "Manual"
+  },
+  attendanceSource: {
+    regular: "regular",
+    guest_group: "guest group",
+    makeup: "make-up",
+    manual_adjust: "manual"
   },
   componentKind: {
     lecture: "lecture",
@@ -423,7 +655,9 @@ const RO_COPY: CopyBundle = {
     signedIn: "conectat ca",
     switchGroup: "schimbă",
     chooseGroup: "Alege grupa ASE",
-    offline: "Offline. Modificările partajate sunt blocate până revine conexiunea."
+    offline: "Offline. Modificările partajate sunt blocate până revine conexiunea.",
+    showEmail: "Arată email",
+    hideEmail: "Ascunde email"
   },
   mobileTabs: {
     today: "Astăzi",
@@ -448,10 +682,9 @@ const RO_COPY: CopyBundle = {
     activeSemester: "semestru activ",
     shorthand: "legendă",
     shorthandBody:
-      "Semnat adaugă +1 la prezențe și total. Absent intră doar la total. Fără foaie nu rupe seria, iar o recuperare anulează o absență anterioară.",
-    arcadeLegend: "DAY FC = toate orele semnate · COMBO = ore semnate consecutiv · Overdrive = peste prag · Rank S/A/B/C = rata de prezență.",
+      "Semnat = +1 la prezențe și total. Absent = doar la total. Fără foaie păstrează seria; recuperările anulează absențe.",
     noSessions: "Nicio oră astăzi.",
-    noSessionsDesc: "Programul este liber. Verifică săptămâna pentru ce urmează.",
+    noSessionsDesc: "Verifică săptămâna pentru ce urmează.",
     examSessionTag: "Sesiune",
     weekWord: "săptămâna",
     oddWeek: "săptămână impară",
@@ -459,7 +692,8 @@ const RO_COPY: CopyBundle = {
     viewWeek: "Vezi săptămâna",
     openExams: "Deschide sesiunea",
     examMeta: "examen programat",
-    countedSeparately: "numărat separat de prezențe"
+    countedSeparately: "numărat separat de prezențe",
+    dayFullCombo: "DAY FULL COMBO"
   },
   week: {
     label: "săptămână",
@@ -479,27 +713,33 @@ const RO_COPY: CopyBundle = {
   attendance: {
     label: "prezențe",
     title: "Prezențe",
-    description:
-      "Registrul tău privat pe tot semestrul: câte prezențe ai, câte ore mai rămân, rangul, seria curentă și câte absențe îți mai permiți.",
     overallRank: "rang general",
-    fcSubjects: "materii fc",
+    fcSubjects: "full combo",
     bestStreak: "cea mai lungă serie",
     attendedRequired: "prezențe / necesar",
+    ofCounted: (percent, counted) => `${percent}% din ${counted} contorizate`,
     remaining: "ore rămase",
     slack: "absențe permise",
     noMinimum: "fără minim setat",
     logGuestMakeup: "Adaugă recuperare / altă grupă",
     adjust: "Ajustează",
     catchUp: "corecție",
-    catchUpHint: "Ajustare manuală; -1 este dezactivat la zero.",
+    catchUpHint: "Ajustare manuală; -1 dezactivat la zero.",
     logHistory: "istoric prezențe",
-    arcadeLegend: "FC (Full Combo) = 100% prezent (3+ ore) · S ≥ 90% · A ≥ 75% · B ≥ 60% · Overdrive = peste minimul necesar sau bonus.",
-    overdrive: "overdrive"
+    overdrive: "overdrive",
+    componentOne: "componentă",
+    componentMany: "componente",
+    bonusLeft: (count) => `mai ai ${count} pentru bonus`,
+    bonusReached: (threshold) => `prag bonus ${threshold} atins`,
+    requiredMet: "Necesar atins",
+    skipsLeft: (count) => (count === 1 ? "1 absență permisă" : `${count} absențe permise`),
+    shortBy: (count) => `Lipsesc ${count} — necesită recuperare`,
+    noLogsYet: "Nicio prezență înregistrată încă.",
+    proof: "dovadă"
   },
   exams: {
     label: "sesiune",
     title: "Sesiune",
-    description: "Toate examenele în ordine cronologică, cu pondere, prag minim, calcul de promovare și proiecție pe credite ECTS.",
     gradeCalculator: "Calculator medie",
     addExam: "Adaugă examen",
     upcoming: "urmează",
@@ -518,7 +758,76 @@ const RO_COPY: CopyBundle = {
     daysAgo: "zile în urmă",
     today: "azi",
     tomorrow: "mâine",
-    inDays: (days) => `în ${days} zile`
+    inDays: (days) => `în ${days} zile`,
+    updated: "actualizat",
+    floor: "etaj",
+    allocated: (pct) => `${pct}% alocat`,
+    weightMissing: "pondere lipsă",
+    obtained: (val) => `notă ${val}`
+  },
+  rooms: {
+    label: "săli",
+    title: "Săli",
+    newRoom: "Sală nouă",
+    addFirstRoom: "Adaugă prima sală",
+    searchPlaceholder: "Caută cod, clădire, etaj…",
+    roomOne: "sală",
+    roomMany: "săli",
+    of: "din",
+    buildingUnset: "clădire nesetată",
+    floor: "etaj",
+    floorUnset: "etaj nesetat",
+    updated: "actualizat",
+    noRoomsTitle: "Nicio sală încă.",
+    noMatchTitle: "Nicio sală nu corespunde căutării.",
+    clearSearch: "Șterge căutarea"
+  },
+  subjects: {
+    label: "materii",
+    title: "Materii",
+    newSubject: "Materie nouă",
+    newPersonalSubject: "Materie personală",
+    subjectOne: "materie",
+    subjectMany: "materii",
+    shared: "comun",
+    personal: "personal",
+    components: "componente",
+    addComponent: "Adaugă componentă",
+    resources: "resurse",
+    addLink: "Adaugă link",
+    required: "necesare",
+    available: "disponibile",
+    bonusAt: "bonus la",
+    seriesSync: "Sincr. serie",
+    noComponents: "Nicio componentă încă.",
+    noLinks: "Niciun link încă.",
+    examOne: "examen",
+    examMany: "examene"
+  },
+  history: {
+    label: "istoric",
+    title: "Istoric",
+    entries: "intrări",
+    revert: "Revenire",
+    loadOlder: "Încarcă modificări mai vechi",
+    noEditsTitle: "Nicio modificare partajată încă.",
+    system: "Sistem",
+    unknownMember: "Membru necunoscut",
+    moreFields: (count) => `+${count} ${count === 1 ? "câmp" : "câmpuri"} în plus`,
+    actions: {
+      insert: "adăugat",
+      update: "actualizat",
+      soft_delete: "șters",
+      restore: "restaurat",
+      delete: "eliminat"
+    },
+    entities: {
+      subjects: "materie",
+      subject_components: "componentă",
+      schedule_slots: "oră",
+      schedule_exceptions: "modificare",
+      resource_links: "resursă"
+    }
   },
   calculator: {
     eyebrow: "simulator de medie",
@@ -535,15 +844,49 @@ const RO_COPY: CopyBundle = {
   settings: {
     label: "setări",
     title: "Setări",
-    description: "Profilul tău, tema, limba, semestrul activ, invitațiile/rolurile grupei și token-ul de notificări.",
+    profileTitle: "Profil",
+    avatarLabel: "poză de profil",
+    uploadPhoto: "Încarcă poză",
+    changePhoto: "Schimbă poza",
+    removePhoto: "Elimină",
+    displayName: "nume afișat",
+    studentEmail: "email student",
+    saveProfile: "Salvează profilul",
+    appearanceTitle: "Aspect",
+    dark: "Întunecat",
+    light: "Luminos",
     language: "limbă",
-    languageHint: "Salvat local pe acest dispozitiv. Alege interfață EN cu termeni/date ASE, complet Engleză sau complet Română.",
     langHybrid: "EN + RO (ASE)",
     langHybridSub: "UI EN / date RO",
     langEn: "English",
     langEnSub: "complet engleză",
     langRo: "Română",
-    langRoSub: "complet română"
+    langRoSub: "complet română",
+    groupTitle: "Grupă, invitații și roluri",
+    activeGroup: "grupă activă",
+    groupCode: "cod grupă",
+    pendingRequests: "cereri în așteptare",
+    noPendingRequests: "Nicio cerere în așteptare.",
+    approve: "Aprobă",
+    inviteCodes: "coduri de invitație",
+    maxUses: "utilizări max.",
+    expiry: "expirare",
+    generateCode: "Generează cod",
+    copy: "Copiază",
+    copied: "Copiat",
+    members: "membri",
+    showEmails: "Arată emailuri",
+    hideEmails: "Ascunde emailuri",
+    semesterTitle: "Semestru activ",
+    activeTag: "activ",
+    semesterBreaks: "vacanțe",
+    addBreak: "Adaugă vacanță",
+    allSemesters: "toate semestrele",
+    newSemester: "Semestru nou",
+    activate: "Activează",
+    remindersTitle: "Notificări OpenClaw",
+    installTitle: "Instalare pe telefon",
+    installSubtitle: "Adaugă apocrypha / ase pe ecranul principal."
   },
   datePicker: {
     placeholder: "zz/ll/aaaa",
@@ -555,14 +898,14 @@ const RO_COPY: CopyBundle = {
     weekdaysShort: ["L", "Ma", "Mi", "J", "V", "S", "D"]
   },
   arcadeTips: {
-    dayFc: "Day Full Combo: toate orele programate azi au fost marcate Semnat, fără absențe.",
-    combo: "Seria curentă de ore marcate Semnat consecutiv azi. „Fără foaie” nu rupe seria.",
-    overdrive: "Overdrive: ai depășit numărul necesar de prezențe sau ai atins pragul de bonus.",
-    overallRank: "Rangul tău general pe toate orele contorizate: FC (100%, 3+), S (≥90%), A (≥75%), B (≥60%), C (<60%).",
-    fcSubjects: "Numărul de materii la care ai 100% Full Combo (cel puțin 3 ore contorizate).",
-    bestStreak: "Cea mai lungă serie consecutivă de ore Semnate la o componentă în acest semestru.",
-    cardStreak: "Ore consecutive marcate Semnat la această componentă. „Fără foaie” nu întrerupe seria.",
-    cardRank: "Rangul de prezență: FC = 100% (3+), S ≥ 90%, A ≥ 75%, B ≥ 60%, C < 60%."
+    dayFc: "100% semnat azi, fără absențe.",
+    combo: "Ore consecutive marcate Semnat azi.",
+    overdrive: "Peste minimul necesar sau pragul bonus.",
+    overallRank: "FULL COMBO 100% (3+) · S ≥90% · A ≥75% · B ≥60% · C <60%",
+    fcSubjects: "Materii cu 100% FULL COMBO (3+ ore).",
+    bestStreak: "Cea mai lungă serie consecutivă Semnat.",
+    cardStreak: "Ore consecutive marcate Semnat.",
+    cardRank: "FULL COMBO 100% (3+) · S ≥90% · A ≥75% · B ≥60% · C <60%"
   },
   examTypeLabel: {
     partial: "Parțial",
@@ -581,6 +924,12 @@ const RO_COPY: CopyBundle = {
     absent: "Absent",
     no_sheet: "Fără foaie",
     manual: "Manual"
+  },
+  attendanceSource: {
+    regular: "obișnuit",
+    guest_group: "altă grupă",
+    makeup: "recuperare",
+    manual_adjust: "manual"
   },
   componentKind: {
     lecture: "curs",

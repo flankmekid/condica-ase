@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import {
   initialRoomInlineValue,
@@ -134,6 +135,7 @@ export function SubjectModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -149,9 +151,9 @@ export function SubjectModal({
       }
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="subject-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             {subject ? "Save subject" : "Create subject"}

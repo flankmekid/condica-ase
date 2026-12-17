@@ -12,6 +12,7 @@ import { InfoTip } from "@/components/InfoTip";
 import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import { AnimatedNumber, ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, EmptyState, PageHeader, PageLoader } from "@/components/ui";
 import {
@@ -21,6 +22,7 @@ import {
 } from "@/lib/attendance";
 import { deleteAttendanceLog, saveManualAdjustment } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
+import { formatRankDisplay } from "@/lib/i18n";
 import { ATTENDANCE_STATUS_LABEL, componentDisplayName } from "@/lib/labels";
 import { createProofSignedUrl } from "@/lib/proofs";
 import {
@@ -318,20 +320,21 @@ export default function AttendancePage() {
         index="03"
         label={copy.attendance.label}
         title={copy.attendance.title}
-        description={copy.attendance.description}
         meta={
           <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
             <span className="tag tone-muted">
-              {componentCount} {componentCount === 1 ? "component" : "components"}
+              {componentCount} {componentCount === 1 ? copy.attendance.componentOne : copy.attendance.componentMany}
             </span>
-            <div className="grid w-full grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface font-mono sm:w-[318px]">
+            <div className="grid w-full grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface font-mono sm:w-[356px]">
               <div className="px-3 py-2">
                 <InfoTip tip={copy.arcadeTips.overallRank} align="left">
                   <div>
                     <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">
                       {copy.attendance.overallRank}
                     </p>
-                    <p className="text-sm font-semibold leading-5 text-accent-ink">{globalStats.rank}</p>
+                    <p className="text-sm font-semibold leading-5 text-accent-ink">
+                      {formatRankDisplay(globalStats.rank)}
+                    </p>
                   </div>
                 </InfoTip>
               </div>
@@ -341,7 +344,9 @@ export default function AttendancePage() {
                     <p className="text-[9px] uppercase leading-4 tracking-[0.08em] text-text-muted">
                       {copy.attendance.fcSubjects}
                     </p>
-                    <p className="text-sm font-semibold leading-5 tabular-nums text-text">{globalStats.fcCount}</p>
+                    <p className="text-sm font-semibold leading-5 tabular-nums text-text">
+                      <AnimatedNumber value={globalStats.fcCount} />
+                    </p>
                   </div>
                 </InfoTip>
               </div>
@@ -352,7 +357,11 @@ export default function AttendancePage() {
                       {copy.attendance.bestStreak}
                     </p>
                     <p className="text-sm font-semibold leading-5 tabular-nums text-text">
-                      {globalStats.bestStreak > 0 ? `${globalStats.bestStreak}x` : "—"}
+                      {globalStats.bestStreak > 0 ? (
+                        <AnimatedNumber value={globalStats.bestStreak} format={(n) => `${Math.round(n)}x`} />
+                      ) : (
+                        "—"
+                      )}
                     </p>
                   </div>
                 </InfoTip>
@@ -361,8 +370,6 @@ export default function AttendancePage() {
           </div>
         }
       />
-
-      <p className="mb-5 font-mono text-[11px] leading-5 text-text-muted">{copy.attendance.arcadeLegend}</p>
 
       {!online ? <p className="hint mb-4">Offline. Logging and catch-up edits are locked until the connection returns.</p> : null}
 
@@ -377,10 +384,10 @@ export default function AttendancePage() {
           </Link>
         </EmptyState>
       ) : (
-        <div className="space-y-8">
+        <ScrollBatchContainer className="space-y-8" deps={[grouped.length, componentCount]}>
           {grouped.map((group) => (
             <section key={group.subject.id}>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div data-batch-item className="mb-3 flex flex-wrap items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: group.subject.color }}
@@ -391,7 +398,8 @@ export default function AttendancePage() {
                 </h2>
                 {group.subject.is_personal ? <span className="tag tone-accent">Personal</span> : null}
                 <span className="meta ml-auto">
-                  {group.components.length} {group.components.length === 1 ? "component" : "components"}
+                  {group.components.length}{" "}
+                  {group.components.length === 1 ? copy.attendance.componentOne : copy.attendance.componentMany}
                 </span>
               </div>
               <div className="grid gap-3 xl:grid-cols-2">
@@ -421,7 +429,7 @@ export default function AttendancePage() {
               </div>
             </section>
           ))}
-        </div>
+        </ScrollBatchContainer>
       )}
 
       {logModalComponentId && userId ? (

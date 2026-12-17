@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,7 +19,9 @@ import { DateInput } from "@/components/DateInput";
 import { useGroup } from "@/components/GroupProvider";
 import { InfoTip } from "@/components/InfoTip";
 import { useI18n } from "@/components/LanguageProvider";
+import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
+import { AnimatedNumber } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -35,6 +37,7 @@ import { computeDayCombo, latestSessionLogsByComponent } from "@/lib/attendance"
 import { saveSessionLog } from "@/lib/attendance-client";
 import { getErrorMessage } from "@/lib/errors";
 import { ATTENDANCE_STATUS_LABEL, EXCEPTION_TYPE_CLASS } from "@/lib/labels";
+import { gsap, MOTION, playCheckinBurst, pulseElement, useGSAP } from "@/lib/motion";
 import { getAuthenticatedUser, loadAttendanceLogs, loadScheduleContext, type ScheduleContext } from "@/lib/queries";
 import { resolveOccurrences, weekParityForDate, type EffectiveOccurrence } from "@/lib/schedule";
 import { isExamSessionMode } from "@/lib/semester";
@@ -232,13 +235,29 @@ function OccurrenceCard({
   onQuickLog: (occurrence: EffectiveOccurrence, status: "present" | "absent" | "no_sheet", existing: AttendanceLogRow | null) => void;
 }) {
   const { copy } = useI18n();
+  const { reducedMotion } = useMotion();
+  const cardRef = useRef<HTMLElement>(null);
+  const glowRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLSpanElement>(null);
   const currentStatus = existingLog?.status ?? null;
   const componentName = occurrence.componentLabel?.trim() || copy.componentKind[occurrence.componentKind];
   const exceptionClass = occurrence.exceptionType ? EXCEPTION_TYPE_CLASS[occurrence.exceptionType] : "";
   const disabled = !online || savingKey !== null;
 
+  useGSAP(
+    () => {
+      if (!juice) {
+        return;
+      }
+      playCheckinBurst(cardRef.current, glowRef.current, popRef.current, reducedMotion);
+    },
+    { dependencies: [juice?.nonce, reducedMotion] }
+  );
+
   return (
     <article
+      ref={cardRef}
+      data-today-card
       className={cn(
         "panel relative overflow-hidden p-4 sm:p-5",
         occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
@@ -247,8 +266,8 @@ function OccurrenceCard({
     >
       {juice ? (
         <>
-          <span key={`${juice.nonce}-glow`} className="checkin-glow" aria-hidden="true" />
-          <span key={`${juice.nonce}-pop`} className="checkin-pop" aria-hidden="true">
+          <span ref={glowRef} key={`${juice.nonce}-glow`} className="checkin-glow" aria-hidden="true" />
+          <span ref={popRef} key={`${juice.nonce}-pop`} className="checkin-pop" aria-hidden="true">
             {juice.label}
           </span>
         </>
@@ -375,7 +394,7 @@ type TodayAgendaItem =
 function TodayExamCard({ entry }: { entry: TodayExamEntry }) {
   const { copy, formatExamTag: fmtTag } = useI18n();
   return (
-    <article className="exam-card relative overflow-hidden p-4 sm:p-5">
+    <article data-today-card className="exam-card relative overflow-hidden p-4 sm:p-5">
       <div className="flex gap-3.5 sm:gap-4">
         <div className="w-[54px] shrink-0 font-mono tabular-nums sm:w-[66px]">
           <p className="text-[15px] font-medium leading-none text-text">{entry.time}</p>
@@ -434,6 +453,12 @@ export default function TodayPage() {
   const now = useNow();
   const online = useOnline();
   const { notify } = useToast();
+  const { reducedMotion } = useMotion();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const comboBadgeRef = useRef<HTMLSpanElement>(null);
+  const dayFcRef = useRef<HTMLSpanElement>(null);
+  const prevComboRef = useRef<number | null>(null);
+  const prevDayFcRef = useRef<boolean | null>(null);
 
   const load = useCallback(async (quiet = false) => {
     if (!groupId) {
@@ -587,6 +612,60 @@ export default function TodayPage() {
     return { ...upcoming, days, room };
   }, [context, today]);
 
+  useGSAP(
+    () => {
+      if (loading || !semester || !gridRef.current || reducedMotion) {
+        return;
+      }
+      const cards = gridRef.current.querySelectorAll<HTMLElement>("[data-today-card]");
+      const asides = gridRef.current.querySelectorAll<HTMLElement>("[data-today-aside]");
+      if (cards.length > 0) {
+        gsap.from(cards, {
+          opacity: 0,
+          y: 12,
+          duration: MOTION.duration.editorial,
+          ease: MOTION.ease.editorial,
+          stagger: MOTION.stagger.list,
+          clearProps: "opacity,transform"
+        });
+      }
+      if (asides.length > 0) {
+        gsap.from(asides, {
+          opacity: 0,
+          y: 12,
+          duration: MOTION.duration.editorial,
+          ease: MOTION.ease.editorial,
+          stagger: MOTION.stagger.section,
+          delay: 0.06,
+          clearProps: "opacity,transform"
+        });
+      }
+    },
+    { scope: gridRef, dependencies: [loading, semester?.id, reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      const prev = prevComboRef.current;
+      prevComboRef.current = dayCombo.current;
+      if (prev !== null && dayCombo.current > prev) {
+        pulseElement(comboBadgeRef.current, { scale: 1.16, reduced: reducedMotion });
+      }
+    },
+    { dependencies: [dayCombo.current, reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      const prev = prevDayFcRef.current;
+      prevDayFcRef.current = dayCombo.dayFc;
+      if (prev === false && dayCombo.dayFc) {
+        pulseElement(dayFcRef.current, { scale: 1.2, reduced: reducedMotion });
+      }
+    },
+    { dependencies: [dayCombo.dayFc, reducedMotion] }
+  );
+
   async function handleQuickLog(
     occurrence: EffectiveOccurrence,
     status: "present" | "absent" | "no_sheet",
@@ -716,7 +795,7 @@ export default function TodayPage() {
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div ref={gridRef} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="section-heading">
@@ -739,14 +818,14 @@ export default function TodayPage() {
                   </span>
                   {dayCombo.current > 0 ? (
                     <InfoTip tip={copy.arcadeTips.combo}>
-                      <span className="tag tag-square streak-pill">{dayCombo.current}x COMBO</span>
+                      <span ref={comboBadgeRef} className="tag tag-square streak-pill">{dayCombo.current}x COMBO</span>
                     </InfoTip>
                   ) : null}
                 </span>
               ) : null}
               {dayCombo.dayFc ? (
                 <InfoTip tip={copy.arcadeTips.dayFc}>
-                  <span className="tag rank-fc">DAY FC</span>
+                  <span ref={dayFcRef} className="tag rank-fc">{copy.today.dayFullCombo}</span>
                 </InfoTip>
               ) : null}
               <Link
@@ -801,7 +880,7 @@ export default function TodayPage() {
 
         <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-8 xl:self-start">
           {nextExam ? (
-            <section className="exam-card p-5">
+            <section data-today-aside className="exam-card p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="eyebrow text-exam-ink">{copy.today.nextExam}</p>
@@ -812,7 +891,10 @@ export default function TodayPage() {
                 </div>
                 <div className="text-right font-mono tabular-nums">
                   <p className="text-4xl font-semibold leading-none tracking-[-0.05em] text-exam-ink">
-                    {String(nextExam.days).padStart(2, "0")}
+                    <AnimatedNumber
+                      value={nextExam.days}
+                      format={(n) => String(Math.round(n)).padStart(2, "0")}
+                    />
                   </p>
                   <p className="mt-1 text-[10px] text-text-muted">
                     {nextExam.days === 1 ? copy.exams.dayOne : copy.exams.dayMany}
@@ -844,7 +926,7 @@ export default function TodayPage() {
             </section>
           ) : null}
 
-          <section className="panel p-5">
+          <section data-today-aside className="panel p-5">
             <p className="eyebrow">{copy.today.activeSemester}</p>
             <h2 className="mt-2 text-base font-semibold leading-snug tracking-[-0.02em] text-text">{semester.name}</h2>
             <p className="mt-1 font-mono text-[11px] leading-5 text-text-muted">
@@ -881,12 +963,9 @@ export default function TodayPage() {
             </Link>
           </section>
 
-          <section className="panel-quiet p-5">
+          <section data-today-aside className="panel-quiet p-5">
             <p className="eyebrow">{copy.today.shorthand}</p>
-            <p className="mt-2 text-sm leading-6 text-text-muted">{copy.today.shorthandBody}</p>
-            <p className="mt-3 border-t border-border pt-3 font-mono text-[11px] leading-5 text-text-muted">
-              {copy.today.arcadeLegend}
-            </p>
+            <p className="mt-2 text-xs leading-5 text-text-muted">{copy.today.shorthandBody}</p>
           </section>
         </aside>
       </div>

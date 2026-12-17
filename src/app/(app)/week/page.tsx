@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -20,6 +20,7 @@ import { Drawer } from "@/components/Drawer";
 import { useGroup } from "@/components/GroupProvider";
 import { InfoTip } from "@/components/InfoTip";
 import { useI18n } from "@/components/LanguageProvider";
+import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { ExceptionModal } from "@/components/schedule/ExceptionModal";
 import { MakeupModal } from "@/components/schedule/MakeupModal";
@@ -34,12 +35,12 @@ import {
   PageLoader
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { gsap, MOTION, useGSAP } from "@/lib/motion";
 import { computeDayCombo, type DayComboSummary } from "@/lib/attendance";
 import {
   EXCEPTION_TYPE_CLASS,
   EXCEPTION_TYPE_LABEL,
-  WEEKDAY_OPTIONS,
-  componentDisplayName
+  WEEKDAY_OPTIONS
 } from "@/lib/labels";
 import {
   getAuthenticatedUser,
@@ -147,6 +148,13 @@ export default function WeekPage() {
   const now = useNow();
   const online = useOnline();
   const { notify } = useToast();
+  const { reducedMotion } = useMotion();
+  const desktopGridRef = useRef<HTMLDivElement>(null);
+  const mobileDayRef = useRef<HTMLElement>(null);
+  const weekDirRef = useRef<number>(0);
+  const dayDirRef = useRef<number>(0);
+  const weekMountedRef = useRef(false);
+  const dayMountedRef = useRef(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!groupId) {
@@ -183,6 +191,80 @@ export default function WeekPage() {
   const today = now ? todayInBucharest(now) : "";
   const weekStart = today ? addDays(mondayOf(today), weekOffset * 7) : "";
   const weekEnd = weekStart ? addDays(weekStart, 6) : "";
+  const activeSelectedDayKey =
+    selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
+      ? selectedDay
+      : today >= weekStart && today <= weekEnd
+        ? today
+        : weekStart;
+
+  useGSAP(
+    () => {
+      if (loading || !context?.semester || !desktopGridRef.current || reducedMotion) {
+        return;
+      }
+      if (!weekMountedRef.current) {
+        weekMountedRef.current = true;
+        const cols = desktopGridRef.current.querySelectorAll<HTMLElement>("[data-week-col]");
+        if (cols.length > 0) {
+          gsap.from(cols, {
+            opacity: 0,
+            y: 12,
+            duration: MOTION.duration.editorial,
+            ease: MOTION.ease.editorial,
+            stagger: MOTION.stagger.tight,
+            clearProps: "opacity,transform"
+          });
+        }
+        return;
+      }
+      const dir = weekDirRef.current || 1;
+      gsap.fromTo(
+        desktopGridRef.current,
+        { opacity: 0, x: dir * 24 },
+        {
+          opacity: 1,
+          x: 0,
+          duration: MOTION.duration.ui,
+          ease: MOTION.ease.ui,
+          clearProps: "opacity,transform"
+        }
+      );
+    },
+    { dependencies: [loading, context?.semester?.id, weekOffset, reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      if (loading || !context?.semester || !mobileDayRef.current || reducedMotion) {
+        return;
+      }
+      if (!dayMountedRef.current) {
+        dayMountedRef.current = true;
+        gsap.from(mobileDayRef.current, {
+          opacity: 0,
+          y: 10,
+          duration: MOTION.duration.editorial,
+          ease: MOTION.ease.editorial,
+          clearProps: "opacity,transform"
+        });
+        return;
+      }
+      const dir = dayDirRef.current || weekDirRef.current || 1;
+      gsap.fromTo(
+        mobileDayRef.current,
+        { opacity: 0, x: dir * 22 },
+        {
+          opacity: 1,
+          x: 0,
+          duration: MOTION.duration.ui,
+          ease: MOTION.ease.ui,
+          clearProps: "opacity,transform"
+        }
+      );
+    },
+    { dependencies: [loading, context?.semester?.id, activeSelectedDayKey, weekOffset, reducedMotion] }
+  );
   const weekDates = useMemo(
     () => (weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : []),
     [weekStart]
@@ -333,15 +415,24 @@ export default function WeekPage() {
   }
 
   function shiftWeek(step: number) {
+    weekDirRef.current = step > 0 ? 1 : -1;
+    dayDirRef.current = step > 0 ? 1 : -1;
     setWeekOffset((current) => current + step);
     setSelectedDay(null);
     setSelectedOccurrence(null);
   }
 
   function goToCurrentWeek() {
+    weekDirRef.current = weekOffset > 0 ? -1 : 1;
+    dayDirRef.current = weekOffset > 0 ? -1 : 1;
     setWeekOffset(0);
     setSelectedDay(null);
     setSelectedOccurrence(null);
+  }
+
+  function selectMobileDay(date: string) {
+    dayDirRef.current = date > activeSelectedDay ? 1 : date < activeSelectedDay ? -1 : 0;
+    setSelectedDay(date);
   }
 
   function openOccurrence(occurrence: EffectiveOccurrence) {
@@ -596,13 +687,13 @@ export default function WeekPage() {
           >
             <ChevronLeft size={17} aria-hidden="true" />
           </button>
-          <button
+            <button
             type="button"
             className={buttonClass("secondary", "sm")}
             onClick={goToCurrentWeek}
             disabled={weekOffset === 0}
           >
-            This week
+            {copy.week.thisWeek}
           </button>
           <button
             type="button"
@@ -626,18 +717,18 @@ export default function WeekPage() {
             title="Show cancelled sessions"
           >
             <Eye size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Show cancelled</span>
+            <span className="hidden sm:inline">{copy.week.showCancelled}</span>
           </button>
           <button
             type="button"
             className={buttonClass("secondary", "sm")}
             onClick={openNewMakeup}
             disabled={!canMutate || !hasComponents}
-            title={!hasComponents ? "Add a subject component first." : "Add make-up"}
-            aria-label="Add make-up"
+            title={!hasComponents ? "Add a subject component first." : copy.week.addMakeup}
+            aria-label={copy.week.addMakeup}
           >
             <CalendarPlus size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Add make-up</span>
+            <span className="hidden sm:inline">{copy.week.addMakeup}</span>
           </button>
           {canAddRecurringSlot ? (
             <button
@@ -645,11 +736,11 @@ export default function WeekPage() {
               className={buttonClass("primary", "sm")}
               onClick={() => openSlotEditor(null)}
               disabled={!canMutate}
-              title="Add recurring slot"
-              aria-label="Add recurring slot"
+              title={copy.week.addSlot}
+              aria-label={copy.week.addSlot}
             >
               <Plus size={15} aria-hidden="true" />
-              <span className="hidden md:inline">Add recurring slot</span>
+              <span className="hidden md:inline">{copy.week.addSlot}</span>
             </button>
           ) : null}
         </div>
@@ -669,7 +760,7 @@ export default function WeekPage() {
         </div>
       ) : null}
 
-      <div className="hidden gap-2 xl:grid xl:grid-cols-7">
+      <div ref={desktopGridRef} className="hidden gap-2 xl:grid xl:grid-cols-7">
         {weekDates.map((date) => {
           const dayBreak = context.breaks.find((item) => date >= item.start_date && date <= item.end_date) ?? null;
           const dayOccurrences = occurrencesByDate.get(date) ?? [];
@@ -679,6 +770,7 @@ export default function WeekPage() {
           return (
             <section
               key={date}
+              data-week-col
               className="flex min-h-[15rem] min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
               aria-label={formatWeekdayLong(date)}
             >
@@ -696,20 +788,20 @@ export default function WeekPage() {
                     {date.slice(8, 10)}
                   </span>
                   {isDayFc ? (
-                    <span className="day-fc-mark h-1.5 w-1.5 rounded-full" title="Day FC" aria-hidden="true" />
+                    <span className="day-fc-mark h-1.5 w-1.5 rounded-full" title={copy.today.dayFullCombo} aria-hidden="true" />
                   ) : null}
                 </div>
-                {isToday ? <span className="tag tone-accent">today</span> : null}
+                {isToday ? <span className="tag tone-accent">{copy.week.todayTag}</span> : null}
               </div>
               {dayBreak ? (
                 <p className="border-b border-border px-3 py-1.5 font-mono text-[10px] leading-4 text-text-muted">
-                  break / {dayBreak.label}
+                  {copy.week.breakLabel} / {dayBreak.label}
                 </p>
               ) : null}
               <div className="flex flex-1 flex-col gap-2 p-2">
                 {dayOccurrences.length === 0 && dayExams.length === 0 ? (
                   <p className="rounded-md border border-dashed border-border px-2 py-3 text-center font-mono text-[10px] leading-4 text-text-muted">
-                    {dayBreak ? "regular slots paused" : "no sessions"}
+                    {dayBreak ? copy.week.paused : copy.week.noSessions}
                   </p>
                 ) : (
                   renderDayItems(date)
@@ -730,7 +822,7 @@ export default function WeekPage() {
               <button
                 key={date}
                 type="button"
-                onClick={() => setSelectedDay(date)}
+                onClick={() => selectMobileDay(date)}
                 aria-pressed={isSelected}
                 aria-label={formatDateLong(date)}
                 className={cn(
@@ -761,7 +853,7 @@ export default function WeekPage() {
           })}
         </div>
 
-        <section className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay)}>
+        <section ref={mobileDayRef} className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay)}>
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div className="min-w-0">
               <p className="eyebrow">{formatWeekdayLong(activeSelectedDay, locale)}</p>
@@ -770,7 +862,7 @@ export default function WeekPage() {
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               {activeDayFc ? (
                 <InfoTip tip={copy.arcadeTips.dayFc} align="right">
-                  <span className="tag rank-fc">DAY FC</span>
+                  <span className="tag rank-fc">{copy.today.dayFullCombo}</span>
                 </InfoTip>
               ) : null}
               {activeSelectedDay === today ? <span className="tag tone-accent">{copy.week.todayTag}</span> : null}
@@ -790,7 +882,7 @@ export default function WeekPage() {
           <div className="space-y-2 p-3">
             {activeDayOccurrences.length === 0 && activeDayExams.length === 0 ? (
               <p className="rounded-md border border-dashed border-border px-3 py-5 text-center font-mono text-[10px] leading-5 text-text-muted">
-                no sessions on this day
+                {copy.week.noSessionsDay}
               </p>
             ) : (
               renderDayItems(activeSelectedDay)
@@ -827,7 +919,7 @@ export default function WeekPage() {
                 <span>
                   {formatRoomAndComponent(
                     selected.roomLabel,
-                    selectedComponent ? componentDisplayName(selectedComponent) : copy.componentKind[selected.componentKind]
+                    selectedComponent?.label?.trim() || copy.componentKind[selected.componentKind]
                   )}
                 </span>
               </div>

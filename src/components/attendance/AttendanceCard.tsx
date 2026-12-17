@@ -15,12 +15,8 @@ import { InfoTip } from "@/components/InfoTip";
 import { useI18n } from "@/components/LanguageProvider";
 import { buttonClass, cn, Spinner } from "@/components/ui";
 import { type AttendanceSummary } from "@/lib/attendance";
-import {
-  ATTENDANCE_SOURCE_LABEL,
-  ATTENDANCE_STATUS_CLASS,
-  RANK_PILL_CLASS,
-  componentDisplayName
-} from "@/lib/labels";
+import { formatRankDisplay } from "@/lib/i18n";
+import { ATTENDANCE_STATUS_CLASS, RANK_PILL_CLASS } from "@/lib/labels";
 import { formatDateMedium } from "@/lib/time";
 import type { AttendanceLogRow, SubjectComponentRow } from "@/types/db";
 
@@ -77,7 +73,24 @@ export function AttendanceCard({
     };
   }, [adjustOpen]);
 
-  const displayName = componentDisplayName(component);
+  const localizedKind = copy.componentKind[component.kind];
+  const displayName = component.label?.trim() || localizedKind;
+  const showKindBadge = displayName.toLowerCase() !== localizedKind.toLowerCase();
+
+  const statusLabel =
+    summary.status === "optional"
+      ? copy.attendance.noMinimum
+      : summary.status === "safe"
+        ? copy.attendance.requiredMet
+        : summary.status === "deficit"
+          ? copy.attendance.shortBy(Math.abs(summary.slack))
+          : copy.attendance.skipsLeft(summary.slack);
+
+  const bonusRemainingLabel =
+    summary.bonusRemaining !== null && summary.bonusRemaining > 0
+      ? copy.attendance.bonusLeft(summary.bonusRemaining)
+      : null;
+
   const minusKey = `${component.id}:-1`;
   const plusKey = `${component.id}:1`;
   const minusBusy = adjustingKey === minusKey;
@@ -85,8 +98,8 @@ export function AttendanceCard({
   const adjusting = minusBusy || plusBusy;
   const blocked = !online || adjustingKey !== null;
   const showBonusReached =
-    !summary.bonusLabel && summary.bonusAchieved && summary.bonusThreshold !== null && summary.bonusThreshold > 0;
-  const hasBadges = summary.overdrive || Boolean(summary.bonusLabel) || showBonusReached;
+    !bonusRemainingLabel && summary.bonusAchieved && summary.bonusThreshold !== null && summary.bonusThreshold > 0;
+  const hasBadges = summary.overdrive || Boolean(bonusRemainingLabel) || showBonusReached;
 
   return (
     <article className="panel flex flex-col p-4 sm:p-5">
@@ -94,7 +107,7 @@ export function AttendanceCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold leading-snug tracking-[-0.015em] text-text">{displayName}</h3>
-            <span className="tag tone-muted">{copy.componentKind[component.kind]}</span>
+            {showKindBadge ? <span className="tag tone-muted">{localizedKind}</span> : null}
           </div>
           {component.bonus_note ? (
             <p className="mt-1.5 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
@@ -113,7 +126,7 @@ export function AttendanceCard({
           </InfoTip>
           <InfoTip tip={copy.arcadeTips.cardRank} align="right">
             <span className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}>
-              {summary.rank} / {summary.label}
+              {formatRankDisplay(summary.rank)} / {statusLabel}
             </span>
           </InfoTip>
         </div>
@@ -127,7 +140,7 @@ export function AttendanceCard({
           </p>
           <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">{copy.attendance.attendedRequired}</p>
           <p className="mt-1 font-mono text-[10px] leading-4 text-text-muted">
-            {summary.ratioPercent}% of {summary.counted} counted
+            {copy.attendance.ofCounted(summary.ratioPercent, summary.counted)}
           </p>
         </div>
         <div className="text-right font-mono text-[10px] leading-5 text-text-muted">
@@ -154,7 +167,7 @@ export function AttendanceCard({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={summary.percent}
-        aria-valuetext={`${summary.attended} of ${summary.requiredCount} required${summary.overdrive ? ", overdrive" : ""}`}
+        aria-valuetext={`${summary.attended} / ${summary.requiredCount}`}
       >
         <div
           className={cn(
@@ -172,9 +185,9 @@ export function AttendanceCard({
               <span className="tag tone-accent">{copy.attendance.overdrive}</span>
             </InfoTip>
           ) : null}
-          {summary.bonusLabel ? <span className="tag tone-track">{summary.bonusLabel}</span> : null}
-          {showBonusReached ? (
-            <span className="tag tone-safe">bonus threshold {summary.bonusThreshold} reached</span>
+          {bonusRemainingLabel ? <span className="tag tone-track">{bonusRemainingLabel}</span> : null}
+          {showBonusReached && summary.bonusThreshold !== null ? (
+            <span className="tag tone-safe">{copy.attendance.bonusReached(summary.bonusThreshold)}</span>
           ) : null}
         </div>
       ) : null}
@@ -210,7 +223,7 @@ export function AttendanceCard({
             <div
               role="dialog"
               aria-label={`${displayName} manual catch-up`}
-              className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-lg"
+              className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-border bg-surface p-3 shadow-lg"
             >
               <p className="eyebrow">{copy.attendance.catchUp}</p>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -220,7 +233,6 @@ export function AttendanceCard({
                   onClick={() => onAdjust(-1)}
                   disabled={blocked || summary.attended === 0}
                   aria-label={`Remove one attended session from ${displayName}`}
-                  title={summary.attended === 0 ? "Nothing to remove yet." : "Remove one attended session."}
                 >
                   {minusBusy ? <Spinner size={13} /> : <Minus size={14} aria-hidden="true" />}
                   1
@@ -236,7 +248,7 @@ export function AttendanceCard({
                   1
                 </button>
               </div>
-              <p className="mt-2.5 font-mono text-[10px] leading-4 text-text-muted">
+              <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">
                 {copy.attendance.catchUpHint}
               </p>
             </div>
@@ -266,7 +278,7 @@ export function AttendanceCard({
         {expanded ? (
           logs.length === 0 ? (
             <p className="mt-2 rounded-md border border-dashed border-border px-3 py-3 text-xs leading-5 text-text-muted">
-              No logs for this component yet. Use the quick actions above or log a guest / make-up session.
+              {copy.attendance.noLogsYet}
             </p>
           ) : (
             <div className="mt-2 space-y-2">
@@ -286,11 +298,11 @@ export function AttendanceCard({
                           {log.status === "manual" ? (
                             <span className="meta">{log.delta > 0 ? "+1" : "-1"}</span>
                           ) : null}
-                          <span className="meta">{ATTENDANCE_SOURCE_LABEL[log.source_type]}</span>
+                          <span className="meta">{copy.attendanceSource[log.source_type]}</span>
                         </div>
                         {log.guest_group_code ? (
                           <p className="mt-1.5 font-mono text-[10px] leading-5 text-text-muted">
-                            guest group / {log.guest_group_code}
+                            {copy.attendanceSource.guest_group} / {log.guest_group_code}
                           </p>
                         ) : null}
                         {log.note ? (
@@ -307,7 +319,7 @@ export function AttendanceCard({
                             aria-label={`Open photo proof for ${formatDateMedium(log.session_date, locale)}`}
                           >
                             {proofBusy ? <Spinner size={13} /> : <ImageIcon size={13} aria-hidden="true" />}
-                            proof
+                            {copy.attendance.proof}
                           </button>
                         ) : null}
                         <button

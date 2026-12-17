@@ -40,20 +40,6 @@ const config: Config = {
       },
       boxShadow: {
         none: "none"
-      },
-      keyframes: {
-        "fade-up": {
-          "0%": { opacity: "0", transform: "translateY(6px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" }
-        },
-        "sheet-in": {
-          "0%": { opacity: "0", transform: "translateX(18px)" },
-          "100%": { opacity: "1", transform: "translateX(0)" }
-        }
-      },
-      animation: {
-        "fade-up": "fade-up 240ms ease-out both",
-        "sheet-in": "sheet-in 220ms ease-out both"
       }
     }
   },

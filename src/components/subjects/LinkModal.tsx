@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/Modal";
+import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, FormError, Spinner } from "@/components/ui";
@@ -87,6 +88,7 @@ export function LinkModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -96,9 +98,9 @@ export function LinkModal({
       description={subject.name}
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="link-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             {link ? "Save link" : "Add link"}

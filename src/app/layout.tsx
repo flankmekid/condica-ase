@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Poppins } from "next/font/google";
 import { LanguageProvider } from "@/components/LanguageProvider";
+import { MotionProvider } from "@/components/MotionProvider";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
@@ -24,7 +25,7 @@ const poppins = Poppins({
   display: "swap"
 });
 
-const themeInit = `try{var saved=localStorage.getItem("condica-theme");if(saved==="light"||saved==="dark"){document.documentElement.dataset.theme=saved}var lang=localStorage.getItem("apocrypha-lang");if(lang==="ro"){document.documentElement.lang="ro"}else if(lang==="en"||lang==="hybrid"){document.documentElement.lang="en"}}catch(error){}`;
+const themeInit = `try{var saved=localStorage.getItem("condica-theme");if(saved==="light"||saved==="dark"){document.documentElement.dataset.theme=saved}var lang=localStorage.getItem("apocrypha-lang");if(lang==="ro"){document.documentElement.lang="ro"}else if(lang==="en"||lang==="hybrid"){document.documentElement.lang="en"}var motion=localStorage.getItem("condica-motion");var sysReduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;if(motion==="reduced"||(motion!=="full"&&sysReduced)){document.documentElement.dataset.motion="reduced"}else{document.documentElement.dataset.motion="full"}}catch(error){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://ase.apocrypha.ro"),
@@ -71,7 +72,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>
-        <LanguageProvider>{children}</LanguageProvider>
+        <MotionProvider>
+          <LanguageProvider>{children}</LanguageProvider>
+        </MotionProvider>
         <ServiceWorkerRegistrar />
       </body>
     </html>

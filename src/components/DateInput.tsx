@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useI18n } from "@/components/LanguageProvider";
 import { cn } from "@/components/ui";
@@ -12,6 +13,93 @@ import {
   pad2,
   todayInBucharest
 } from "@/lib/time";
+
+const POPOVER_WIDTH = 280;
+const POPOVER_ESTIMATED_HEIGHT = 340;
+const VIEWPORT_MARGIN = 12;
+const POPOVER_GAP = 6;
+
+type PopoverPosition = {
+  top: number;
+  left: number;
+  width: number;
+};
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+function isClippedByScrollParent(anchor: HTMLElement, rect: DOMRect): boolean {
+  let parent = anchor.parentElement;
+  while (parent && parent !== document.body) {
+    const style = window.getComputedStyle(parent);
+    if (/(auto|scroll|hidden|clip)/.test(style.overflowY)) {
+      const parentRect = parent.getBoundingClientRect();
+      if (rect.bottom <= parentRect.top || rect.top >= parentRect.bottom) {
+        return true;
+      }
+    }
+    parent = parent.parentElement;
+  }
+  return false;
+}
+
+function computePopoverPosition(
+  anchor: HTMLElement,
+  popoverHeight: number
+): PopoverPosition | null {
+  const rect = anchor.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+
+  if (
+    rect.bottom < 0 ||
+    rect.top > viewportHeight ||
+    rect.right < 0 ||
+    rect.left > viewportWidth ||
+    isClippedByScrollParent(anchor, rect)
+  ) {
+    return null;
+  }
+
+  const width = Math.min(POPOVER_WIDTH, Math.max(220, viewportWidth - VIEWPORT_MARGIN * 2));
+
+  // Prefer keeping the popover horizontally aligned within its dialog when one exists
+  const dialog = anchor.closest<HTMLElement>('[role="dialog"]');
+  const dialogRect = dialog?.getBoundingClientRect() ?? null;
+  const preferredLeftLimit = dialogRect
+    ? Math.max(VIEWPORT_MARGIN, dialogRect.left + VIEWPORT_MARGIN)
+    : VIEWPORT_MARGIN;
+  const preferredRightLimit = dialogRect
+    ? Math.min(viewportWidth - VIEWPORT_MARGIN, dialogRect.right - VIEWPORT_MARGIN)
+    : viewportWidth - VIEWPORT_MARGIN;
+
+  let left = rect.left;
+  if (left + width > preferredRightLimit) {
+    const rightAligned = rect.right - width;
+    if (rightAligned >= preferredLeftLimit) {
+      left = rightAligned;
+    } else {
+      left = preferredRightLimit - width;
+    }
+  }
+
+  const maxLeft = Math.max(VIEWPORT_MARGIN, viewportWidth - VIEWPORT_MARGIN - width);
+  left = Math.min(Math.max(left, VIEWPORT_MARGIN), maxLeft);
+
+  const spaceBelow = viewportHeight - rect.bottom - VIEWPORT_MARGIN - POPOVER_GAP;
+  const spaceAbove = rect.top - VIEWPORT_MARGIN - POPOVER_GAP;
+
+  let top: number;
+  if (spaceBelow >= popoverHeight || spaceBelow >= spaceAbove) {
+    top = rect.bottom + POPOVER_GAP;
+  } else {
+    top = rect.top - POPOVER_GAP - popoverHeight;
+  }
+
+  const maxTop = Math.max(VIEWPORT_MARGIN, viewportHeight - VIEWPORT_MARGIN - popoverHeight);
+  top = Math.min(Math.max(top, VIEWPORT_MARGIN), maxTop);
+
+  return { top, left, width };
+}
 
 function autoFormatDmy(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(0, 8);
@@ -62,8 +150,9 @@ export function DateInput({
   const { locale, copy } = useI18n();
   const [text, setText] = useState(() => isoToDmy(value));
   const [open, setOpen] = useState(false);
-  const [openUp, setOpenUp] = useState(false);
+  const [position, setPosition] = useState<PopoverPosition | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const todayIso = useMemo(() => todayInBucharest(), []);
   const anchorIso = isValidDateString(value) ? value : todayIso;
@@ -79,38 +168,87 @@ export function DateInput({
   }, [value]);
 
   useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+    }
+  }, [disabled, open]);
+
+  const updatePosition = useCallback(() => {
+    if (!rootRef.current) {
+      return;
+    }
+    const measuredHeight = popoverRef.current?.offsetHeight || POPOVER_ESTIMATED_HEIGHT;
+    const next = computePopoverPosition(rootRef.current, measuredHeight);
+    if (!next) {
+      setOpen(false);
+      return;
+    }
+    setPosition((prev) =>
+      prev && prev.top === next.top && prev.left === next.left && prev.width === next.width ? prev : next
+    );
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
     if (!open) {
       return;
     }
-    function handleOutside(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+    updatePosition();
+  }, [open, viewYear, viewMonth, value, updatePosition]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function handleOutside(event: PointerEvent) {
+      const target = event.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     }
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         event.stopPropagation();
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
+    function handleScroll(event: Event) {
+      if (popoverRef.current && event.target instanceof Node && popoverRef.current.contains(event.target)) {
+        return;
+      }
+      updatePosition();
+    }
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleKey, true);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleKey, true);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", handleScroll, true);
     };
-  }, [open]);
+  }, [open, updatePosition]);
 
   function toggleCalendar() {
     if (disabled) {
       return;
     }
-    if (!open && rootRef.current) {
-      const rect = rootRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setOpenUp(spaceBelow < 320 && rect.top > 320);
+    if (!open) {
+      if (rootRef.current) {
+        const next = computePopoverPosition(rootRef.current, POPOVER_ESTIMATED_HEIGHT);
+        if (next) {
+          setPosition(next);
+        }
+      }
+      setOpen(true);
+    } else {
+      setOpen(false);
     }
-    setOpen((current) => !current);
   }
 
   function handleTextChange(raw: string) {
@@ -196,93 +334,99 @@ export function DateInput({
         </button>
       </div>
 
-      {open ? (
-        <div
-          className={cn(
-            "absolute left-0 z-[80] w-[280px] rounded-lg border border-border bg-surface p-3 shadow-lg",
-            openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
-          )}
-          role="dialog"
-          aria-label={monthLabel}
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => stepMonth(-1)}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-bg text-text-secondary hover:bg-surface-hover hover:text-text"
-              aria-label={copy.datePicker.prevMonth}
+      {open && position && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              style={{
+                top: position.top,
+                left: position.left,
+                width: position.width
+              }}
+              className="fixed z-[80] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-lg border border-border bg-surface p-3 shadow-2xl"
+              role="dialog"
+              aria-label={monthLabel}
             >
-              <ChevronLeft size={15} aria-hidden="true" />
-            </button>
-            <span className="font-mono text-xs font-semibold text-text">{monthLabel}</span>
-            <button
-              type="button"
-              onClick={() => stepMonth(1)}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-bg text-text-secondary hover:bg-surface-hover hover:text-text"
-              aria-label={copy.datePicker.nextMonth}
-            >
-              <ChevronRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="mb-1 grid grid-cols-7 gap-1 text-center font-mono text-[10px] text-text-muted">
-            {copy.datePicker.weekdaysShort.map((day, idx) => (
-              <span key={`${day}-${idx}`} className="py-1">
-                {day}
-              </span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1">
-            {cells.map((cell) => {
-              const isSelected = cell.iso === value;
-              const isToday = cell.iso === todayIso;
-              return (
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <button
-                  key={cell.iso}
                   type="button"
-                  onClick={() => pickDate(cell.iso)}
-                  className={cn(
-                    "flex h-8 w-full items-center justify-center rounded-md font-mono text-xs tabular-nums transition-colors",
-                    isSelected
-                      ? "bg-accent font-semibold text-white"
-                      : isToday
-                        ? "border border-accent text-accent-ink hover:bg-surface-hover"
-                        : cell.inMonth
-                          ? "text-text hover:bg-surface-hover"
-                          : "text-text-muted opacity-45 hover:bg-surface-hover"
-                  )}
+                  onClick={() => stepMonth(-1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-bg text-text-secondary hover:bg-surface-hover hover:text-text"
+                  aria-label={copy.datePicker.prevMonth}
                 >
-                  {cell.day}
+                  <ChevronLeft size={15} aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
+                <span className="font-mono text-xs font-semibold text-text">{monthLabel}</span>
+                <button
+                  type="button"
+                  onClick={() => stepMonth(1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-bg text-text-secondary hover:bg-surface-hover hover:text-text"
+                  aria-label={copy.datePicker.nextMonth}
+                >
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </div>
 
-          <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2">
-            <button
-              type="button"
-              className="rounded px-2 py-1 font-mono text-[11px] font-medium text-accent-ink hover:bg-surface-hover"
-              onClick={() => pickDate(todayIso)}
-            >
-              {copy.datePicker.today}
-            </button>
-            {!required && value ? (
-              <button
-                type="button"
-                className="rounded px-2 py-1 font-mono text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
-                onClick={() => {
-                  onChange("");
-                  setText("");
-                  setOpen(false);
-                }}
-              >
-                {copy.datePicker.clear}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+              <div className="mb-1 grid grid-cols-7 gap-1 text-center font-mono text-[10px] text-text-muted">
+                {copy.datePicker.weekdaysShort.map((day, idx) => (
+                  <span key={`${day}-${idx}`} className="py-1">
+                    {day}
+                  </span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {cells.map((cell) => {
+                  const isSelected = cell.iso === value;
+                  const isToday = cell.iso === todayIso;
+                  return (
+                    <button
+                      key={cell.iso}
+                      type="button"
+                      onClick={() => pickDate(cell.iso)}
+                      className={cn(
+                        "flex h-8 w-full items-center justify-center rounded-md font-mono text-xs tabular-nums transition-colors",
+                        isSelected
+                          ? "bg-accent font-semibold text-white"
+                          : isToday
+                            ? "border border-accent text-accent-ink hover:bg-surface-hover"
+                            : cell.inMonth
+                              ? "text-text hover:bg-surface-hover"
+                              : "text-text-muted opacity-45 hover:bg-surface-hover"
+                      )}
+                    >
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2">
+                <button
+                  type="button"
+                  className="rounded px-2 py-1 font-mono text-[11px] font-medium text-accent-ink hover:bg-surface-hover"
+                  onClick={() => pickDate(todayIso)}
+                >
+                  {copy.datePicker.today}
+                </button>
+                {!required && value ? (
+                  <button
+                    type="button"
+                    className="rounded px-2 py-1 font-mono text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                    onClick={() => {
+                      onChange("");
+                      setText("");
+                      setOpen(false);
+                    }}
+                  >
+                    {copy.datePicker.clear}
+                  </button>
+                ) : null}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

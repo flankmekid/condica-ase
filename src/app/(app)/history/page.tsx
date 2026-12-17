@@ -4,19 +4,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, History as HistoryIcon, RotateCcw, UserRound } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
+import { ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, EmptyState, PageHeader, PageLoader, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  CHANGE_ACTION_LABEL,
-  CHANGE_ENTITY_LABEL,
   EXCEPTION_TYPE_LABEL,
   WEEKDAY_OPTIONS,
-  pluralize,
   truncateText
 } from "@/lib/labels";
-import { getAuthenticatedUser } from "@/lib/queries";
+import { getAuthenticatedUser, loadRooms } from "@/lib/queries";
+import type { CopyBundle } from "@/lib/i18n";
+import type { ComponentKind } from "@/types/db";
 import { canRevert, revertChangeLogEntry } from "@/lib/revert";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { formatTimestampLong, normalizeTime } from "@/lib/time";
@@ -53,6 +54,7 @@ const FIELD_LABELS: Record<string, string> = {
   start_time: "start time",
   end_time: "end time",
   room_id: "room",
+  default_room_id: "default room",
   room_label_fallback: "room label",
   parity: "parity",
   valid_from: "valid from",
@@ -78,13 +80,19 @@ function asRecord(value: Json | null): Record<string, Json | undefined> | null {
   return value;
 }
 
-function displayValue(value: Json | undefined): string {
+function displayValue(value: Json | undefined, key: string, roomById: Record<string, string>): string {
   if (value === undefined || value === null) {
     return "—";
   }
   if (typeof value === "string") {
     if (!value) {
       return "—";
+    }
+    if (
+      (key === "room_id" || key === "default_room_id" || key === "new_room_id" || key === "exam_room_id") &&
+      roomById[value]
+    ) {
+      return roomById[value];
     }
     if (value.length > 56) {
       return `${value.slice(0, 55)}…`;
@@ -102,35 +110,44 @@ function weekdayLabel(value: Json | undefined): string {
   return WEEKDAY_OPTIONS.find((option) => option.value === number)?.label ?? "day";
 }
 
-function describeRecord(entityType: ChangeEntityType, record: Record<string, Json | undefined> | null): string {
+function describeRecord(
+  entityType: ChangeEntityType,
+  record: Record<string, Json | undefined> | null,
+  copy: CopyBundle
+): string {
   if (!record) {
-    return "Untitled record";
+    return "—";
   }
   if (entityType === "subjects") {
-    return String(record.name ?? "Untitled subject");
+    return String(record.name ?? "—");
   }
   if (entityType === "subject_components") {
-    const kind = String(record.kind ?? "component");
-    return record.label ? `${kind} · ${String(record.label)}` : kind;
+    const rawKind = String(record.kind ?? "other") as ComponentKind;
+    const kind = copy.componentKind[rawKind] ?? rawKind;
+    return record.label ? `${kind} / ${String(record.label)}` : kind;
   }
   if (entityType === "schedule_slots") {
-    return `${weekdayLabel(record.day_of_week)} · ${normalizeTime(String(record.start_time ?? ""))}–${normalizeTime(
+    return `${weekdayLabel(record.day_of_week)} / ${normalizeTime(String(record.start_time ?? ""))}–${normalizeTime(
       String(record.end_time ?? "")
     )}`;
   }
   if (entityType === "schedule_exceptions") {
-    const type = String(record.exception_type ?? "override") as ExceptionType;
-    const label = EXCEPTION_TYPE_LABEL[type] ?? type;
-    return `${label} · ${String(record.target_date ?? "no date")}`;
+    const type = String(record.exception_type ?? "room_change") as ExceptionType;
+    const label = copy.exceptionType[type] ?? EXCEPTION_TYPE_LABEL[type] ?? type;
+    return `${label} / ${String(record.target_date ?? "—")}`;
   }
-  return String(record.title ?? "Untitled link");
+  return String(record.title ?? "—");
 }
 
-function summarizeChange(entry: ChangeLogRow): { headline: string; changes: string[] } {
+function summarizeChange(
+  entry: ChangeLogRow,
+  copy: CopyBundle,
+  roomById: Record<string, string>
+): { headline: string; changes: string[] } {
   const before = asRecord(entry.before_json);
   const after = asRecord(entry.after_json);
   const record = entry.action === "insert" ? after : before ?? after;
-  const headline = describeRecord(entry.entity_type, record);
+  const headline = describeRecord(entry.entity_type, record, copy);
   if (entry.action !== "update" || !before || !after) {
     return { headline, changes: [] };
   }
@@ -142,7 +159,13 @@ function summarizeChange(entry: ChangeLogRow): { headline: string; changes: stri
     if (JSON.stringify(oldValue) === JSON.stringify(newValue)) {
       continue;
     }
-    changes.push(`${FIELD_LABELS[key] ?? key.replaceAll("_", " ")}: ${displayValue(oldValue)} → ${displayValue(newValue)}`);
+    changes.push(
+      `${FIELD_LABELS[key] ?? key.replaceAll("_", " ")}: ${displayValue(oldValue, key, roomById)} → ${displayValue(
+        newValue,
+        key,
+        roomById
+      )}`
+    );
   }
   return { headline, changes };
 }
@@ -165,9 +188,11 @@ function confirmCopy(entry: ChangeLogRow): string {
 
 export default function HistoryPage() {
   const { activeGroup, canEdit } = useGroup();
+  const { copy, locale } = useI18n();
   const groupId = activeGroup?.id ?? null;
   const [entries, setEntries] = useState<ChangeLogRow[]>([]);
   const [profiles, setProfiles] = useState<Record<string, string>>({});
+  const [roomById, setRoomById] = useState<Record<string, string>>({});
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -190,14 +215,15 @@ export default function HistoryPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const [logResult, profileResult] = await Promise.all([
+      const [logResult, profileResult, roomRows] = await Promise.all([
         supabase
           .from("change_log")
           .select("*")
           .eq("group_id", groupId)
           .order("created_at", { ascending: false })
           .limit(PAGE_SIZE + 1),
-        supabase.from("profiles").select("*")
+        supabase.from("profiles").select("*"),
+        loadRooms(supabase, groupId)
       ]);
       if (logResult.error) {
         throw new Error(logResult.error.message);
@@ -210,9 +236,14 @@ export default function HistoryPage() {
       for (const profile of (profileResult.data ?? []) as ProfileRow[]) {
         profileMap[profile.id] = profile.display_name;
       }
+      const roomMap: Record<string, string> = {};
+      for (const room of roomRows) {
+        roomMap[room.id] = room.code;
+      }
       setEntries(rows.slice(0, PAGE_SIZE));
       setHasMore(rows.length > PAGE_SIZE);
       setProfiles(profileMap);
+      setRoomById(roomMap);
       setUserId(user.id);
     } catch (loadError) {
       setError(getErrorMessage(loadError));
@@ -261,7 +292,7 @@ export default function HistoryPage() {
     setReverting(true);
     try {
       const supabase = getSupabaseBrowserClient();
-      const summary = summarizeChange(pendingRevert);
+      const summary = summarizeChange(pendingRevert, copy, roomById);
       await revertChangeLogEntry(supabase, pendingRevert, userId);
       notify(`Reverted: ${summary.headline}.`);
       setPendingRevert(null);
@@ -277,11 +308,11 @@ export default function HistoryPage() {
     () =>
       entries.map((entry) => ({
         entry,
-        summary: summarizeChange(entry),
-        actor: entry.actor_id ? profiles[entry.actor_id] ?? "Unknown member" : "System",
+        summary: summarizeChange(entry, copy, roomById),
+        actor: entry.actor_id ? profiles[entry.actor_id] ?? copy.history.unknownMember : copy.history.system,
         canRestore: canRevert(entry)
       })),
-    [entries, profiles]
+    [entries, profiles, copy, roomById]
   );
 
   if (loading) {
@@ -305,30 +336,30 @@ export default function HistoryPage() {
     <>
       <PageHeader
         index="07"
-        label="history"
-        title="History"
-        description="Every shared edit, newest first. Revert puts the previous snapshot back without touching personal records."
-        meta={<span className="tag tone-muted">{entries.length}{hasMore ? "+" : ""} entries</span>}
+        label={copy.history.label}
+        title={copy.history.title}
+        meta={
+          <span className="tag tone-muted">
+            {entries.length}
+            {hasMore ? "+" : ""} {copy.history.entries}
+          </span>
+        }
       />
 
-      {!online ? <p className="hint mb-4">Offline. Reverting is locked until the connection returns.</p> : null}
+      {!online ? <p className="hint mb-4">{copy.nav.offline}</p> : null}
 
       {entries.length === 0 ? (
-        <EmptyState
-          icon={HistoryIcon}
-          title="No shared edits yet."
-          description="Add a subject, slot, override, or resource link. The first change will appear here with a revert path."
-        />
+        <EmptyState icon={HistoryIcon} title={copy.history.noEditsTitle} />
       ) : (
-        <div className="space-y-3">
+        <ScrollBatchContainer className="space-y-3" deps={[renderedEntries.length]}>
           {renderedEntries.map(({ entry, summary, actor, canRestore }) => (
-            <article key={entry.id} className="panel p-4 sm:p-5">
+            <article key={entry.id} data-batch-item className="panel p-4 sm:p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="tag tone-accent">{CHANGE_ACTION_LABEL[entry.action]}</span>
-                    <span className="tag tone-muted">{CHANGE_ENTITY_LABEL[entry.entity_type]}</span>
-                    <span className="meta">{formatTimestampLong(entry.created_at)}</span>
+                    <span className="tag tone-accent">{copy.history.actions[entry.action]}</span>
+                    <span className="tag tone-muted">{copy.history.entities[entry.entity_type]}</span>
+                    <span className="meta">{formatTimestampLong(entry.created_at, locale)}</span>
                   </div>
                   <h2 className="mt-3 text-base font-semibold leading-snug tracking-[-0.015em] text-text">
                     {summary.headline}
@@ -342,7 +373,7 @@ export default function HistoryPage() {
                       ))}
                       {summary.changes.length > 4 ? (
                         <li className="font-mono text-[11px] leading-5 text-text-muted">
-                          +{summary.changes.length - 4} more {pluralize(summary.changes.length - 4, "field")}
+                          {copy.history.moreFields(summary.changes.length - 4)}
                         </li>
                       ) : null}
                     </ul>
@@ -360,7 +391,7 @@ export default function HistoryPage() {
                     disabled={!online || reverting}
                   >
                     <RotateCcw size={13} aria-hidden="true" />
-                    Revert
+                    {copy.history.revert}
                   </button>
                 ) : null}
               </div>
@@ -375,11 +406,11 @@ export default function HistoryPage() {
                 disabled={loadingMore}
               >
                 {loadingMore ? <Spinner /> : null}
-                Load older changes
+                {copy.history.loadOlder}
               </button>
             </div>
           ) : null}
-        </div>
+        </ScrollBatchContainer>
       )}
 
       <ConfirmDialog
@@ -395,14 +426,14 @@ export default function HistoryPage() {
           pendingRevert ? (
             <div className="space-y-2">
               <p>
-                <strong className="text-text">{summarizeChange(pendingRevert).headline}</strong> will be restored to its
-                previous state.
+                <strong className="text-text">{summarizeChange(pendingRevert, copy, roomById).headline}</strong> will be
+                restored to its previous state.
               </p>
               <p>{confirmCopy(pendingRevert)}</p>
             </div>
           ) : null
         }
-        confirmLabel="Revert change"
+        confirmLabel={copy.history.revert}
         busy={reverting}
       />
     </>

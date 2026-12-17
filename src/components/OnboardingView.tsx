@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, KeyRound, Languages, Plus, Search, Shield, Users } from "lucide-react";
 import { useGroup } from "@/components/GroupProvider";
 import { useI18n } from "@/components/LanguageProvider";
+import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import type { LanguageMode } from "@/lib/i18n";
+import { gsap, MOTION, useGSAP } from "@/lib/motion";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
@@ -16,11 +18,23 @@ import { createGroupSchema, joinInviteSchema, profileSchema } from "@/lib/valida
 
 type OnboardingTab = "invite" | "browse" | "create";
 
+const TAB_INDEX: Record<OnboardingTab, number> = {
+  invite: 0,
+  browse: 1,
+  create: 2
+};
+
 export function OnboardingView() {
   const { userId, profile, refreshGroups } = useGroup();
   const { mode: langMode, setMode: setLangMode, copy } = useI18n();
+  const { reducedMotion } = useMotion();
   const online = useOnline();
   const { notify } = useToast();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tabPanelRef = useRef<HTMLElement>(null);
+  const tabDirRef = useRef<number>(0);
+  const tabMountedRef = useRef(false);
 
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
   const [nameSaved, setNameSaved] = useState(false);
@@ -42,6 +56,54 @@ export function OnboardingView() {
   const [creating, setCreating] = useState(false);
 
   const [formError, setFormError] = useState<string | null>(null);
+
+  function selectTab(next: OnboardingTab) {
+    tabDirRef.current = TAB_INDEX[next] > TAB_INDEX[tab] ? 1 : -1;
+    setTab(next);
+    setFormError(null);
+  }
+
+  useGSAP(
+    () => {
+      if (!rootRef.current || reducedMotion) {
+        return;
+      }
+      gsap.from("[data-onboard-reveal]", {
+        opacity: 0,
+        y: 12,
+        duration: MOTION.duration.editorial,
+        ease: MOTION.ease.editorial,
+        stagger: MOTION.stagger.section,
+        clearProps: "opacity,transform"
+      });
+    },
+    { scope: rootRef, dependencies: [reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      if (!tabMountedRef.current) {
+        tabMountedRef.current = true;
+        return;
+      }
+      if (!tabPanelRef.current || reducedMotion) {
+        return;
+      }
+      const dir = tabDirRef.current || 1;
+      gsap.fromTo(
+        tabPanelRef.current,
+        { opacity: 0, x: dir * 20 },
+        {
+          opacity: 1,
+          x: 0,
+          duration: MOTION.duration.ui,
+          ease: MOTION.ease.ui,
+          clearProps: "opacity,transform"
+        }
+      );
+    },
+    { dependencies: [tab, reducedMotion] }
+  );
 
   useEffect(() => {
     if (profile?.display_name && !displayName) {
@@ -172,20 +234,20 @@ export function OnboardingView() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl py-4 sm:py-8">
-      <div className="section-heading">
+    <div ref={rootRef} className="mx-auto max-w-2xl py-4 sm:py-8">
+      <div data-onboard-reveal className="section-heading">
         <span className="index">00</span>
         <span>welcome / onboarding</span>
       </div>
-      <h1 className="mt-2 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-4xl">
+      <h1 data-onboard-reveal className="mt-2 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-4xl">
         Pick your ASE group.
       </h1>
-      <p className="mt-3 text-sm leading-6 text-text-muted">
+      <p data-onboard-reveal className="mt-3 text-sm leading-6 text-text-muted">
         Join your classmates with an invite code, request access from the ASE directory, or start a new group if you are
         your group&apos;s <span className="text-text-secondary">Șef de grupă</span>.
       </p>
 
-      <section className="panel mt-6 p-5">
+      <section data-onboard-reveal className="panel mt-6 p-5">
         <label htmlFor="onboarding-display-name" className="label">
           your name
         </label>
@@ -246,7 +308,7 @@ export function OnboardingView() {
         </div>
       </section>
 
-      <div className="mt-6 grid grid-cols-3 gap-2" role="tablist" aria-label="Onboarding options">
+      <div data-onboard-reveal className="mt-6 grid grid-cols-3 gap-2" role="tablist" aria-label="Onboarding options">
         <button
           type="button"
           role="tab"
@@ -257,10 +319,7 @@ export function OnboardingView() {
               ? "border-accent bg-accent-soft text-text"
               : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
           )}
-          onClick={() => {
-            setTab("invite");
-            setFormError(null);
-          }}
+          onClick={() => selectTab("invite")}
         >
           <KeyRound size={15} aria-hidden="true" />
           <span>Invite code</span>
@@ -275,10 +334,7 @@ export function OnboardingView() {
               ? "border-accent bg-accent-soft text-text"
               : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
           )}
-          onClick={() => {
-            setTab("browse");
-            setFormError(null);
-          }}
+          onClick={() => selectTab("browse")}
         >
           <Users size={15} aria-hidden="true" />
           <span>Browse groups</span>
@@ -293,17 +349,14 @@ export function OnboardingView() {
               ? "border-accent bg-accent-soft text-text"
               : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
           )}
-          onClick={() => {
-            setTab("create");
-            setFormError(null);
-          }}
+          onClick={() => selectTab("create")}
         >
           <Shield size={15} aria-hidden="true" />
           <span>Șef de grupă</span>
         </button>
       </div>
 
-      <section className="panel mt-4 p-5 sm:p-6">
+      <section ref={tabPanelRef} data-onboard-reveal className="panel mt-4 p-5 sm:p-6">
         {tab === "invite" ? (
           <form onSubmit={(event) => void handleJoinInvite(event)} className="space-y-4" noValidate>
             <div>

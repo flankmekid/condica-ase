@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, RefreshCw, Terminal, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useToast } from "@/components/ToastProvider";
@@ -42,6 +43,7 @@ export function SettingsReminders() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<"regenerate" | "revoke" | null>(null);
+  const { copy } = useI18n();
   const online = useOnline();
   const { notify } = useToast();
 
@@ -167,11 +169,7 @@ export function SettingsReminders() {
 
   return (
     <>
-      <SettingsSection
-        icon={KeyRound}
-        title="OpenClaw reminders"
-        description="A pull endpoint your OpenClaw cron can call to find sessions that just ended without a log. The token is sent as a bearer header."
-      >
+      <SettingsSection icon={KeyRound} title={copy.settings.remindersTitle}>
         {loading ? (
           <div className="space-y-3">
             <div className="skeleton h-16 w-full" />

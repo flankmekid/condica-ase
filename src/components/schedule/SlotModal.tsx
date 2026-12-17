@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Radio, Trash2 } from "lucide-react";
 import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
+import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import {
   initialRoomInlineValue,
@@ -204,6 +205,7 @@ export function SlotModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -229,9 +231,9 @@ export function SlotModal({
               Delete slot
             </button>
           ) : null}
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="slot-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             {slot ? "Save slot" : "Add slot"}

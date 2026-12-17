@@ -1,13 +1,15 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Mail, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
+import { useMotion } from "@/components/MotionProvider";
 import { buttonClass, FormError, PageLoader, Spinner } from "@/components/ui";
 import { AUTH_ORIGIN_COOKIE, friendlyAuthMessage, NEXT_PATH_COOKIE, sanitizeNextPath } from "@/lib/auth";
 import { CONFIG_ERROR_MESSAGE, getGroupLabel, readPublicEnv } from "@/lib/env";
+import { gsap, MOTION, SplitText, useGSAP } from "@/lib/motion";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { allowedEmailSchema } from "@/lib/validation";
 
@@ -22,6 +24,113 @@ function LoginView() {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const { reducedMotion } = useMotion();
+  const mainRef = useRef<HTMLElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const sentRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !mainRef.current) {
+        return;
+      }
+      let active = true;
+      let split: SplitText | null = null;
+
+      const tl = gsap.timeline({ defaults: { ease: MOTION.ease.hero } });
+      tl.from(
+        "[data-hero-brand]",
+        { opacity: 0, x: -10, duration: 0.45, clearProps: "opacity,transform" },
+        0.08
+      )
+        .from(
+          "[data-hero-eyebrow]",
+          { opacity: 0, y: 10, duration: 0.4, clearProps: "opacity,transform" },
+          0.14
+        )
+        .from(
+          "[data-hero-copy]",
+          { opacity: 0, y: 12, duration: 0.45, stagger: 0.06, clearProps: "opacity,transform" },
+          0.32
+        )
+        .from(
+          "[data-hero-tag]",
+          { opacity: 0, y: 8, duration: 0.34, stagger: 0.035, clearProps: "opacity,transform" },
+          0.44
+        )
+        .from(
+          "[data-hero-footer]",
+          { opacity: 0, y: 8, duration: 0.4, clearProps: "opacity,transform" },
+          0.52
+        )
+        .from(
+          "[data-login-item]",
+          {
+            opacity: 0,
+            y: 12,
+            duration: MOTION.duration.editorial,
+            ease: MOTION.ease.editorial,
+            stagger: MOTION.stagger.list,
+            clearProps: "opacity,transform"
+          },
+          0.12
+        );
+
+      const runSplit = () => {
+        if (!active || !headlineRef.current) {
+          return;
+        }
+        const computed = window.getComputedStyle(headlineRef.current);
+        if (computed.display === "none" || headlineRef.current.offsetParent === null) {
+          return;
+        }
+        split = SplitText.create(headlineRef.current, {
+          type: "lines",
+          mask: "lines",
+          autoSplit: true,
+          onSplit(self) {
+            return gsap.from(self.lines, {
+              yPercent: 108,
+              opacity: 0,
+              duration: MOTION.duration.hero,
+              ease: MOTION.ease.hero,
+              stagger: 0.075,
+              clearProps: "transform,opacity"
+            });
+          }
+        });
+      };
+
+      if (typeof document !== "undefined" && document.fonts?.ready) {
+        void document.fonts.ready.then(runSplit);
+      } else {
+        runSplit();
+      }
+
+      return () => {
+        active = false;
+        split?.revert();
+      };
+    },
+    { scope: mainRef, dependencies: [reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      if (!sentTo || !sentRef.current || reducedMotion) {
+        return;
+      }
+      gsap.from(sentRef.current, {
+        opacity: 0,
+        y: 8,
+        scale: 0.98,
+        duration: MOTION.duration.ui,
+        ease: MOTION.ease.ui,
+        clearProps: "opacity,transform"
+      });
+    },
+    { dependencies: [sentTo, reducedMotion] }
+  );
 
   useEffect(() => {
     setAuthError(initialError);
@@ -142,49 +251,54 @@ function LoginView() {
   }
 
   return (
-    <main className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+    <main ref={mainRef} className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-surface px-12 py-12 lg:flex xl:px-16">
         <div className="flex items-center gap-3">
-          <BrandMark size={44} title="apocrypha mark" />
-          <BrandWordmark primary="apocrypha" size="lg" />
+          <BrandMark size={44} title="apocrypha mark" animated />
+          <div data-hero-brand>
+            <BrandWordmark primary="apocrypha" size="lg" />
+          </div>
         </div>
 
         <div className="max-w-[560px] pb-6">
-          <p className="section-heading">
+          <p data-hero-eyebrow className="section-heading">
             <span className="index">condica</span>
             <span className="slash" aria-hidden="true">
               /
             </span>
             <span>student group tool</span>
           </p>
-          <h1 className="mt-5 text-balance text-[3.25rem] font-semibold leading-[1.03] tracking-[-0.05em] text-text xl:text-[3.75rem]">
+          <h1
+            ref={headlineRef}
+            className="mt-5 text-balance text-[3.25rem] font-semibold leading-[1.03] tracking-[-0.05em] text-text xl:text-[3.75rem]"
+          >
             The timetable is a group project. The attendance panic is yours.
           </h1>
-          <p className="mt-6 max-w-lg text-base leading-7 text-text-muted">
+          <p data-hero-copy className="mt-6 max-w-lg text-base leading-7 text-text-muted">
             One shared timetable for the whole group, plus a private attendance ledger that knows what you can still skip.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-1 gap-y-2 font-mono text-[11px] leading-5 text-text-muted">
-            <span>odd weeks</span>
-            <span className="slash" aria-hidden="true">
+            <span data-hero-tag>odd weeks</span>
+            <span data-hero-tag className="slash" aria-hidden="true">
               /
             </span>
-            <span>even weeks</span>
-            <span className="slash" aria-hidden="true">
+            <span data-hero-tag>even weeks</span>
+            <span data-hero-tag className="slash" aria-hidden="true">
               /
             </span>
-            <span>room changes</span>
-            <span className="slash" aria-hidden="true">
+            <span data-hero-tag>room changes</span>
+            <span data-hero-tag className="slash" aria-hidden="true">
               /
             </span>
-            <span>make-ups</span>
-            <span className="slash" aria-hidden="true">
+            <span data-hero-tag>make-ups</span>
+            <span data-hero-tag className="slash" aria-hidden="true">
               /
             </span>
-            <span>sesiune</span>
+            <span data-hero-tag>sesiune</span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-6 border-t border-border pt-5 font-mono text-[10px] leading-5 text-text-muted">
+        <div data-hero-footer className="flex items-center justify-between gap-6 border-t border-border pt-5 font-mono text-[10px] leading-5 text-text-muted">
           <span>{groupLabel}</span>
           <span>ase.apocrypha.ro</span>
           <span>europe/bucharest</span>
@@ -193,28 +307,29 @@ function LoginView() {
 
       <section className="flex min-h-dvh flex-col px-5 py-6 sm:px-10 lg:px-14 lg:py-12 xl:px-20">
         <div className="flex items-center gap-2.5 lg:hidden">
-          <BrandMark size={30} knockout="var(--bg)" />
+          <BrandMark size={30} knockout="var(--bg)" animated />
           <BrandWordmark primary="apocrypha" size="sm" />
         </div>
 
         <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-12 lg:py-8">
-          <p className="section-heading">
+          <p data-login-item className="section-heading">
             <span className="index">01</span>
             <span>sign in</span>
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-text">Open apocrypha / ase.</h2>
-          <p className="mt-2 text-sm leading-6 text-text-muted">
+          <h2 data-login-item className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-text">Open apocrypha / ase.</h2>
+          <p data-login-item className="mt-2 text-sm leading-6 text-text-muted">
             Sign in with any <code className="font-mono text-xs text-text-secondary">@stud.ase.ro</code> account to join
             or create your ASE group.
           </p>
 
           {visibleError ? (
-            <div className="mt-5">
+            <div data-login-item className="mt-5">
               <FormError message={visibleError} />
             </div>
           ) : null}
 
           <button
+            data-login-item
             type="button"
             className={buttonClass("primary", "md", "mt-6 w-full")}
             onClick={() => void handleGoogle()}
@@ -225,19 +340,19 @@ function LoginView() {
             Continue with Google
           </button>
           {googleEnabled === false ? (
-            <div className="tone-warn mt-3 rounded-lg border px-3 py-2.5 text-sm leading-5" role="status">
+            <div data-login-item className="tone-warn mt-3 rounded-lg border px-3 py-2.5 text-sm leading-5" role="status">
               Google sign-in is not enabled in Supabase yet. Enable Authentication → Providers → Google, or use the
               magic link below.
             </div>
           ) : null}
 
-          <div className="my-6 flex items-center gap-3">
+          <div data-login-item className="my-6 flex items-center gap-3">
             <span className="hairline flex-1" />
             <span className="eyebrow">or use a magic link</span>
             <span className="hairline flex-1" />
           </div>
 
-          <form onSubmit={(event) => void handleMagicLink(event)} noValidate>
+          <form data-login-item onSubmit={(event) => void handleMagicLink(event)} noValidate>
             <label htmlFor="login-email" className="label">
               student email
             </label>
@@ -277,12 +392,12 @@ function LoginView() {
           </form>
 
           {sentTo ? (
-            <div className="tone-safe mt-5 rounded-md border px-3 py-2.5 text-sm leading-5" role="status">
+            <div ref={sentRef} className="tone-safe mt-5 rounded-md border px-3 py-2.5 text-sm leading-5" role="status">
               Check {sentTo} for the sign-in link. It can take a minute to arrive.
             </div>
           ) : null}
 
-          <div className="panel-quiet mt-7 p-4">
+          <div data-login-item className="panel-quiet mt-7 p-4">
             <div className="flex items-start gap-3">
               <span className="tone-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-md border">
                 <ShieldCheck size={16} aria-hidden="true" />

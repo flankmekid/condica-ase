@@ -29,6 +29,7 @@ export function ConfirmDialog({
     <Modal
       open={open}
       onClose={busy ? () => undefined : onClose}
+      dismissible={!busy}
       title={title}
       size="sm"
       footer={

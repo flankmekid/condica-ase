@@ -1,3 +1,9 @@
+"use client";
+
+import { useRef } from "react";
+import { useMotion } from "@/components/MotionProvider";
+import { gsap, MOTION, useGSAP } from "@/lib/motion";
+
 const CRESCENT_PATH =
   "M1 24a23 23 0 1 0 46 0a23 23 0 1 0-46 0ZM7.828 21.172a19 19 0 1 0 38 0a19 19 0 1 0-38 0Z";
 
@@ -16,6 +22,7 @@ type BrandMarkProps = {
   knockout?: string;
   className?: string;
   title?: string;
+  animated?: boolean;
 };
 
 export function BrandMark({
@@ -23,12 +30,56 @@ export function BrandMark({
   mono = false,
   knockout = "var(--surface)",
   className,
-  title
+  title,
+  animated = false
 }: BrandMarkProps) {
+  const { reducedMotion } = useMotion();
+  const svgRef = useRef<SVGSVGElement>(null);
   const crescentColor = mono ? "currentColor" : "var(--mark-body, #e2e3ea)";
   const nibColor = mono ? "currentColor" : "var(--mark-nib, #7f6ea6)";
+
+  useGSAP(
+    () => {
+      if (!animated || reducedMotion || !svgRef.current) {
+        return;
+      }
+      const crescent = svgRef.current.querySelector<SVGPathElement>("[data-mark-crescent]");
+      const nib = svgRef.current.querySelector<SVGGElement>("[data-mark-nib]");
+      const tl = gsap.timeline();
+      if (crescent) {
+        tl.from(
+          crescent,
+          {
+            opacity: 0,
+            scale: 0.86,
+            svgOrigin: "24 24",
+            duration: 0.48,
+            ease: MOTION.ease.hero,
+            clearProps: "opacity,transform"
+          },
+          0
+        );
+      }
+      if (nib) {
+        tl.from(
+          nib,
+          {
+            opacity: 0,
+            y: -15,
+            duration: 0.52,
+            ease: MOTION.ease.hero,
+            clearProps: "opacity,transform"
+          },
+          0.12
+        );
+      }
+    },
+    { scope: svgRef, dependencies: [animated, reducedMotion] }
+  );
+
   return (
     <svg
+      ref={svgRef}
       width={size}
       height={size}
       viewBox="0 0 48 48"
@@ -40,19 +91,27 @@ export function BrandMark({
       aria-hidden={title ? undefined : true}
       shapeRendering="geometricPrecision"
     >
-      <path d={CRESCENT_PATH} fill={crescentColor} fillRule="evenodd" clipRule="evenodd" />
+      <path
+        data-mark-crescent
+        d={CRESCENT_PATH}
+        fill={crescentColor}
+        fillRule="evenodd"
+        clipRule="evenodd"
+      />
       <g transform="rotate(45 24 24)">
-        <g fill={knockout} stroke={knockout} strokeWidth="2.2" strokeLinejoin="round">
-          {PEN_SHAPES.map((shape) => (
-            <path key={`halo-${shape}`} d={shape} />
-          ))}
+        <g data-mark-nib>
+          <g fill={knockout} stroke={knockout} strokeWidth="2.2" strokeLinejoin="round">
+            {PEN_SHAPES.map((shape) => (
+              <path key={`halo-${shape}`} d={shape} />
+            ))}
+          </g>
+          <g fill={nibColor} stroke={nibColor} strokeWidth="0.35" strokeLinejoin="round">
+            {PEN_SHAPES.map((shape) => (
+              <path key={`pen-${shape}`} d={shape} />
+            ))}
+          </g>
+          <path d={SLIT_PATH} fill={knockout} />
         </g>
-        <g fill={nibColor} stroke={nibColor} strokeWidth="0.35" strokeLinejoin="round">
-          {PEN_SHAPES.map((shape) => (
-            <path key={`pen-${shape}`} d={shape} />
-          ))}
-        </g>
-        <path d={SLIT_PATH} fill={knockout} />
       </g>
     </svg>
   );

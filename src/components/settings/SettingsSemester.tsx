@@ -5,7 +5,9 @@ import { CalendarRange, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DateInput } from "@/components/DateInput";
 import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
+import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useToast } from "@/components/ToastProvider";
@@ -125,6 +127,7 @@ function SemesterFormModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -138,9 +141,9 @@ function SemesterFormModal({
       }
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="semester-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             {semester ? "Save semester" : "Create semester"}
@@ -313,6 +316,7 @@ function BreakFormModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -322,9 +326,9 @@ function BreakFormModal({
       description={`${semester.name}. Regular slots pause on break days; make-ups still show.`}
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="break-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             Add break
@@ -386,6 +390,7 @@ function BreakFormModal({
 
 export function SettingsSemester() {
   const { activeGroup, canEdit } = useGroup();
+  const { copy, locale } = useI18n();
   const groupId = activeGroup?.id ?? null;
   const [semesters, setSemesters] = useState<SemesterRow[]>([]);
   const [breaks, setBreaks] = useState<SemesterBreakRow[]>([]);
@@ -494,11 +499,7 @@ export function SettingsSemester() {
 
   return (
     <>
-      <SettingsSection
-        icon={CalendarRange}
-        title="Active semester"
-        description="The timetable, the odd/even clock, and the panic meter all follow whichever semester is active."
-      >
+      <SettingsSection icon={CalendarRange} title={copy.settings.semesterTitle}>
         {loading ? (
           <div className="space-y-3">
             <div className="skeleton h-28 w-full" />
@@ -518,18 +519,18 @@ export function SettingsSemester() {
               <div className="panel-quiet p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <span className="tag tone-accent">active</span>
+                    <span className="tag tone-accent">{copy.settings.activeTag}</span>
                     <h3 className="mt-2 text-base font-semibold leading-snug tracking-[-0.02em] text-text">
                       {activeSemester.name}
                     </h3>
                     <p className="mt-1 font-mono text-[10px] leading-5 text-text-muted">
-                      {formatDateShort(activeSemester.start_date)} — {formatDateShort(activeSemester.end_date)} / first
-                      week {activeSemester.first_week_parity}
+                      {formatDateShort(activeSemester.start_date, locale)} — {formatDateShort(activeSemester.end_date, locale)}
                     </p>
                     {activeSemester.exam_session_start && activeSemester.exam_session_end ? (
                       <p className="mt-0.5 font-mono text-[10px] leading-5 text-text-muted">
-                        sesiune {formatDateShort(activeSemester.exam_session_start)} —{" "}
-                        {formatDateShort(activeSemester.exam_session_end)}
+                        {copy.today.examSessionTag.toLowerCase()}{" "}
+                        {formatDateShort(activeSemester.exam_session_start, locale)} —{" "}
+                        {formatDateShort(activeSemester.exam_session_end, locale)}
                       </p>
                     ) : null}
                   </div>
@@ -548,7 +549,7 @@ export function SettingsSemester() {
 
                 <div className="mt-4 border-t border-border pt-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="eyebrow">semester breaks</h4>
+                    <h4 className="eyebrow">{copy.settings.semesterBreaks}</h4>
                     {canEdit ? (
                       <button
                         type="button"
@@ -557,7 +558,7 @@ export function SettingsSemester() {
                         disabled={!online}
                       >
                         <Plus size={14} aria-hidden="true" />
-                        Add break
+                        {copy.settings.addBreak}
                       </button>
                     ) : null}
                   </div>
@@ -602,7 +603,7 @@ export function SettingsSemester() {
             )}
 
             <div className="mt-5 flex items-center justify-between gap-3">
-              <h3 className="eyebrow">all semesters</h3>
+              <h3 className="eyebrow">{copy.settings.allSemesters}</h3>
               {canEdit ? (
                 <button
                   type="button"
@@ -611,7 +612,7 @@ export function SettingsSemester() {
                   disabled={!online}
                 >
                   <Plus size={14} aria-hidden="true" />
-                  New semester
+                  {copy.settings.newSemester}
                 </button>
               ) : null}
             </div>
@@ -666,7 +667,7 @@ export function SettingsSemester() {
                               disabled={!online || activatingId !== null}
                             >
                               {activatingId === semester.id ? <Spinner size={13} /> : null}
-                              Activate
+                              {copy.settings.activate}
                             </button>
                           ) : null}
                         </div>

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Building2, Pencil, Plus, Search } from "lucide-react";
 import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import { ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -40,6 +42,7 @@ const emptyForm: RoomFormState = {
 
 export default function RoomsPage() {
   const { activeGroup, canEdit } = useGroup();
+  const { copy, locale } = useI18n();
   const groupId = activeGroup?.id ?? null;
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -188,14 +191,13 @@ export default function RoomsPage() {
     <>
       <PageHeader
         index="05"
-        label="rooms"
-        title="Rooms"
-        description="Where the group actually meets. Keep codes, buildings, and the useful notes straight."
+        label={copy.rooms.label}
+        title={copy.rooms.title}
         actions={
           canEdit ? (
             <button type="button" className={buttonClass("primary")} onClick={openCreate} disabled={!online}>
               <Plus size={16} aria-hidden="true" />
-              New room
+              {copy.rooms.newRoom}
             </button>
           ) : undefined
         }
@@ -209,61 +211,56 @@ export default function RoomsPage() {
             aria-hidden="true"
           />
           <label htmlFor="room-search" className="sr-only">
-            Search rooms
+            {copy.rooms.searchPlaceholder}
           </label>
           <input
             id="room-search"
             type="search"
             className="input pl-9"
-            placeholder="Search code, building, floor…"
+            placeholder={copy.rooms.searchPlaceholder}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
         <p className="meta">
-          {filteredRooms.length} {filteredRooms.length === 1 ? "room" : "rooms"}
-          {query.trim() ? ` of ${rooms.length}` : ""}
+          {filteredRooms.length} {filteredRooms.length === 1 ? copy.rooms.roomOne : copy.rooms.roomMany}
+          {query.trim() ? ` ${copy.rooms.of} ${rooms.length}` : ""}
         </p>
       </div>
 
-      {!online ? <p className="hint mb-4">Offline. Room edits are locked until the connection returns.</p> : null}
+      {!online ? <p className="hint mb-4">{copy.nav.offline}</p> : null}
 
       {rooms.length === 0 ? (
-        <EmptyState
-          icon={Building2}
-          title="No rooms yet."
-          description="Add the rooms the group uses most. Schedule slots and exams can then point to them."
-        >
+        <EmptyState icon={Building2} title={copy.rooms.noRoomsTitle}>
           {canEdit ? (
             <button type="button" className={buttonClass("secondary")} onClick={openCreate} disabled={!online}>
               <Plus size={16} aria-hidden="true" />
-              Add the first room
+              {copy.rooms.addFirstRoom}
             </button>
           ) : null}
         </EmptyState>
       ) : filteredRooms.length === 0 ? (
-        <EmptyState
-          icon={Search}
-          title="No rooms match that search."
-          description="Try a shorter code or clear the search to see the whole directory."
-        >
+        <EmptyState icon={Search} title={copy.rooms.noMatchTitle}>
           <button type="button" className={buttonClass("secondary")} onClick={() => setQuery("")}>
-            Clear search
+            {copy.rooms.clearSearch}
           </button>
         </EmptyState>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ScrollBatchContainer
+          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+          deps={[filteredRooms.length, query]}
+        >
           {filteredRooms.map((room) => (
-            <article key={room.id} className="panel flex flex-col p-4 sm:p-5">
+            <article key={room.id} data-batch-item className="panel flex flex-col p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-mono text-2xl font-semibold leading-none tracking-[-0.04em] text-text">
                     {room.code}
                   </h2>
                   <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
-                    <span>{room.building || "building not set"}</span>
+                    <span>{room.building || copy.rooms.buildingUnset}</span>
                     <MetaSlash />
-                    <span>{room.floor ? `floor ${room.floor}` : "floor not set"}</span>
+                    <span>{room.floor ? `${copy.rooms.floor} ${room.floor}` : copy.rooms.floorUnset}</span>
                   </div>
                 </div>
                 {canEdit ? (
@@ -283,15 +280,16 @@ export default function RoomsPage() {
                 <p className="mt-4 border-t border-border pt-4 text-sm leading-6 text-text-muted">{room.notes}</p>
               ) : null}
               <p className="mt-auto pt-5 font-mono text-[10px] leading-5 text-text-muted">
-                updated {formatTimestamp(room.updated_at)}
+                {copy.rooms.updated} {formatTimestamp(room.updated_at, undefined, locale)}
               </p>
             </article>
           ))}
-        </div>
+        </ScrollBatchContainer>
       )}
 
       <Modal
         open={modalOpen}
+        dismissible={!saving}
         onClose={closeModal}
         title={editing ? `Edit ${editing.code}` : "New room"}
         description={editing ? "Changes are visible to everyone in the group." : "Add a room to the shared directory."}

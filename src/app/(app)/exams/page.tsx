@@ -21,6 +21,8 @@ import { useGroup } from "@/components/GroupProvider";
 import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
+import { OverlayCancelButton } from "@/components/OverlayContext";
+import { AnimatedNumber, ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -142,6 +144,7 @@ function MyGradeModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -152,9 +155,9 @@ function MyGradeModal({
       size="sm"
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="my-grade-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner size={15} /> : null}
             Save grade
@@ -463,7 +466,7 @@ export default function ExamsPage() {
     if (entry.exam.obtained_grade !== null) {
       gradeLineParts.push({
         key: "obtained",
-        node: <span className="text-text-secondary">obtained {formatGrade(entry.exam.obtained_grade)}</span>
+        node: <span className="text-text-secondary">{copy.exams.obtained(formatGrade(entry.exam.obtained_grade))}</span>
       });
     }
     if (showSubjectPass) {
@@ -508,6 +511,7 @@ export default function ExamsPage() {
     return (
       <article
         key={entry.exam.id}
+        data-batch-item
         className={cn("exam-card p-4 sm:p-5", isPast ? "opacity-70" : "")}
       >
         <div className="flex gap-3.5 sm:gap-5">
@@ -524,7 +528,10 @@ export default function ExamsPage() {
             ) : (
               <>
                 <p className={cn("text-3xl font-semibold leading-none tracking-[-0.06em] sm:text-4xl", toneClass)}>
-                  {String(entry.days).padStart(2, "0")}
+                  <AnimatedNumber
+                    value={entry.days}
+                    format={(n) => String(Math.round(n)).padStart(2, "0")}
+                  />
                 </p>
                 <p className="mt-2 text-[10px] leading-none text-text-muted">
                   {entry.days === 1 ? copy.exams.dayOne : copy.exams.dayMany}
@@ -569,11 +576,11 @@ export default function ExamsPage() {
                   ))}
                   {summary.totalWeight !== 100 ? (
                     <span className={cn("tag", summary.totalWeight === 0 ? "tone-warn" : "tone-muted")}>
-                      {summary.totalWeight}% allocated
+                      {copy.exams.allocated(summary.totalWeight)}
                     </span>
                   ) : null}
                   {summary.missingWeightCount > 0 ? (
-                    <span className="tag tone-warn">weight missing</span>
+                    <span className="tag tone-warn">{copy.exams.weightMissing}</span>
                   ) : null}
                   {minNotMetLabel ? <span className="tag tone-danger">{minNotMetLabel}</span> : null}
                 </div>
@@ -630,7 +637,7 @@ export default function ExamsPage() {
               <div className="mt-4 border-t border-exam-border pt-3.5 text-sm leading-6 text-text-secondary">
                 {room && (room.building || room.floor || room.address) ? (
                   <p>
-                    {[room.building, room.floor ? `floor ${room.floor}` : null, room.address]
+                    {[room.building, room.floor ? `${copy.exams.floor} ${room.floor}` : null, room.address]
                       .filter(Boolean)
                       .join(" / ")}
                   </p>
@@ -658,7 +665,9 @@ export default function ExamsPage() {
                       ? copy.exams.tomorrow
                       : copy.exams.inDays(entry.days)}
                 </span>
-                <span className="meta">updated {formatTimestamp(entry.exam.updated_at, undefined, locale)}</span>
+                <span className="meta">
+                  {copy.exams.updated} {formatTimestamp(entry.exam.updated_at, undefined, locale)}
+                </span>
               </div>
             ) : null}
           </div>
@@ -673,7 +682,6 @@ export default function ExamsPage() {
         index="04"
         label={copy.exams.label}
         title={copy.exams.title}
-        description={copy.exams.description}
         meta={
           upcomingExams.length > 0 ? (
             <span className="tag tone-exam">
@@ -742,16 +750,17 @@ export default function ExamsPage() {
           </button>
         </EmptyState>
       ) : (
-        <div className="space-y-8">
+        <ScrollBatchContainer className="space-y-8" deps={[upcomingExams.length, pastExams.length]}>
           {upcomingExams.length > 0 ? (
             <section>
               <h2 className="section-heading mb-3">
-                <span className="index">upcoming</span>
+                <span className="index">{copy.exams.upcoming}</span>
                 <span className="slash" aria-hidden="true">
                   /
                 </span>
                 <span>
-                  {upcomingExams.length} {upcomingExams.length === 1 ? "exam" : "exams"}
+                  {upcomingExams.length}{" "}
+                  {upcomingExams.length === 1 ? copy.today.examOne : copy.today.examMany}
                 </span>
               </h2>
               <div className="space-y-3">{upcomingExams.map((exam) => renderExamCard(exam, false))}</div>
@@ -767,18 +776,18 @@ export default function ExamsPage() {
           {pastExams.length > 0 ? (
             <section>
               <h2 className="section-heading mb-3">
-                <span className="index">past</span>
+                <span className="index">{copy.exams.past}</span>
                 <span className="slash" aria-hidden="true">
                   /
                 </span>
                 <span>
-                  {pastExams.length} {pastExams.length === 1 ? "exam" : "exams"}
+                  {pastExams.length} {pastExams.length === 1 ? copy.today.examOne : copy.today.examMany}
                 </span>
               </h2>
               <div className="space-y-3">{pastExams.map((exam) => renderExamCard(exam, true))}</div>
             </section>
           ) : null}
-        </div>
+        </ScrollBatchContainer>
       )}
 
       {modalState && userId && groupId ? (

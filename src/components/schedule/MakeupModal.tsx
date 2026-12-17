@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
+import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
@@ -133,6 +134,7 @@ export function MakeupModal({
   return (
     <Modal
       open
+      dismissible={!saving}
       onClose={() => {
         if (!saving) {
           onClose();
@@ -142,9 +144,9 @@ export function MakeupModal({
       description="A standalone make-up session lands on its date even during a semester break."
       footer={
         <>
-          <button type="button" className={buttonClass("secondary")} onClick={onClose} disabled={saving}>
+          <OverlayCancelButton className={buttonClass("secondary")} disabled={saving}>
             Cancel
-          </button>
+          </OverlayCancelButton>
           <button type="submit" form="makeup-form" className={buttonClass("primary")} disabled={saving || !online}>
             {saving ? <Spinner /> : null}
             {existing ? "Save make-up" : "Add make-up"}

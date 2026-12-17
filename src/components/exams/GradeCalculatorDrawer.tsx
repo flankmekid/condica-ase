@@ -5,6 +5,7 @@ import { Target } from "lucide-react";
 import { Drawer } from "@/components/Drawer";
 import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
+import { AnimatedNumber } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import { cn } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
@@ -162,8 +163,12 @@ export function GradeCalculatorDrawer({
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="eyebrow">{copy.calculator.projectedAvg}</p>
-              <p className="mt-2 font-mono text-4xl font-semibold leading-none tracking-[-0.05em] text-text">
-                {projectedAverage === null ? "—" : projectedAverage.toFixed(2)}
+              <p className="mt-2 font-mono text-4xl font-semibold leading-none tracking-[-0.05em] tabular-nums text-text">
+                {projectedAverage === null ? (
+                  "—"
+                ) : (
+                  <AnimatedNumber value={projectedAverage} format={(n) => n.toFixed(2)} duration={0.35} />
+                )}
               </p>
             </div>
             <span className="tag tone-accent">{copy.calculator.creditWeighted}</span>
@@ -203,7 +208,11 @@ export function GradeCalculatorDrawer({
                       </p>
                     </div>
                     <p className="shrink-0 font-mono text-xl font-semibold leading-none tabular-nums text-text">
-                      {row.projected === null ? "—" : row.projected.toFixed(2)}
+                      {row.projected === null ? (
+                        "—"
+                      ) : (
+                        <AnimatedNumber value={row.projected} format={(n) => n.toFixed(2)} duration={0.3} />
+                      )}
                     </p>
                   </div>
 

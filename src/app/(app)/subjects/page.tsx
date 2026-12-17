@@ -16,10 +16,12 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
 import { ComponentModal } from "@/components/subjects/ComponentModal";
 import { LinkModal } from "@/components/subjects/LinkModal";
 import { SubjectModal } from "@/components/subjects/SubjectModal";
 import { useOnline } from "@/components/OfflineProvider";
+import { ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -31,7 +33,6 @@ import {
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
-  COMPONENT_KIND_LABEL,
   RESOURCE_TAG_CLASS,
   componentDisplayName
 } from "@/lib/labels";
@@ -71,6 +72,7 @@ type DeleteTarget = {
 
 export default function SubjectsPage() {
   const { activeGroup, canEdit, canBroadcast } = useGroup();
+  const { copy } = useI18n();
   const groupId = activeGroup?.id ?? null;
   const [context, setContext] = useState<ScheduleContext | null>(null);
   const [links, setLinks] = useState<ResourceLinkRow[]>([]);
@@ -260,16 +262,20 @@ export default function SubjectsPage() {
     <>
       <PageHeader
         index="06"
-        label="subjects"
-        title="Subjects"
-        description="Shared subjects, personal trackables, their components, and the links the group keeps losing."
+        label={copy.subjects.label}
+        title={copy.subjects.title}
         meta={
           semester ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="tag tone-muted">
-                {context.subjects.length} {context.subjects.length === 1 ? "subject" : "subjects"}
+                {context.subjects.length}{" "}
+                {context.subjects.length === 1 ? copy.subjects.subjectOne : copy.subjects.subjectMany}
               </span>
-              {personalCount > 0 ? <span className="tag tone-accent">{personalCount} personal</span> : null}
+              {personalCount > 0 ? (
+                <span className="tag tone-accent">
+                  {personalCount} {copy.subjects.personal}
+                </span>
+              ) : null}
             </div>
           ) : null
         }
@@ -281,7 +287,7 @@ export default function SubjectsPage() {
             disabled={!canMutate}
           >
             <Plus size={16} aria-hidden="true" />
-            {canEdit ? "New subject" : "New personal subject"}
+            {canEdit ? copy.subjects.newSubject : copy.subjects.newPersonalSubject}
           </button>
         }
       />
@@ -315,7 +321,7 @@ export default function SubjectsPage() {
           </button>
         </EmptyState>
       ) : (
-        <div className="space-y-4">
+        <ScrollBatchContainer className="space-y-4" deps={[context.subjects.length]}>
           {context.subjects.map((subject) => {
             const subjectComponents = componentsBySubject.get(subject.id) ?? [];
             const subjectLinks = linksBySubject.get(subject.id) ?? [];
@@ -328,6 +334,7 @@ export default function SubjectsPage() {
             return (
               <article
                 key={subject.id}
+                data-batch-item
                 className="panel overflow-hidden"
                 style={{ borderLeftColor: subject.color, borderLeftWidth: 3 }}
               >
@@ -337,9 +344,9 @@ export default function SubjectsPage() {
                       <h2 className="text-lg font-semibold leading-tight tracking-[-0.025em] text-text">{subject.name}</h2>
                       {subject.short_name ? <span className="tag tone-muted">{subject.short_name}</span> : null}
                       {subject.is_personal ? (
-                        <span className="tag tone-accent">personal</span>
+                        <span className="tag tone-accent">{copy.subjects.personal}</span>
                       ) : (
-                        <span className="tag tone-muted">shared</span>
+                        <span className="tag tone-muted">{copy.subjects.shared}</span>
                       )}
                       {defaultRoom ? (
                         <span className="tag tone-muted">
@@ -351,11 +358,14 @@ export default function SubjectsPage() {
                         <span className="tag tone-muted">{subject.ects_credits} ECTS</span>
                       ) : null}
                       {subject.bursa_enabled ? (
-                        <span className="tag tone-accent">bursă {Number(subject.bursa_target).toFixed(2)}</span>
+                        <span className="tag tone-accent">
+                          {copy.calculator.bursaWord.toLowerCase()} {Number(subject.bursa_target).toFixed(2)}
+                        </span>
                       ) : null}
                       {subjectExamCount > 0 ? (
                         <span className="tag tone-muted">
-                          {subjectExamCount} {subjectExamCount === 1 ? "exam" : "exams"}
+                          {subjectExamCount}{" "}
+                          {subjectExamCount === 1 ? copy.subjects.examOne : copy.subjects.examMany}
                         </span>
                       ) : null}
                     </div>
@@ -406,7 +416,7 @@ export default function SubjectsPage() {
                 <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
                   <h3 className="eyebrow inline-flex items-center gap-2">
                     <Layers size={12} aria-hidden="true" />
-                    components
+                    {copy.subjects.components}
                     {subjectComponents.length > 0 ? (
                       <span className="text-text-muted">
                         {" "}
@@ -422,22 +432,22 @@ export default function SubjectsPage() {
                       disabled={!canMutate}
                     >
                       <Plus size={14} aria-hidden="true" />
-                      Add component
+                      {copy.subjects.addComponent}
                     </button>
                   ) : null}
                 </div>
 
                 {subjectComponents.length === 0 ? (
-                  <p className="px-5 pb-4 text-sm leading-6 text-text-muted">
-                    No components yet. Add a lecture, seminar, lab, or another trackable to give the subject an
-                    attendance target.
-                  </p>
+                  <p className="px-5 pb-4 text-sm leading-6 text-text-muted">{copy.subjects.noComponents}</p>
                 ) : (
                   <div className="border-t border-border">
                     {subjectComponents.map((component) => {
                       const compRoom = component.default_room_id
                         ? context.rooms.find((room) => room.id === component.default_room_id) ?? null
                         : null;
+                      const localizedKind = copy.componentKind[component.kind];
+                      const displayCompName = component.label?.trim() || localizedKind;
+                      const showKindTag = displayCompName.toLowerCase() !== localizedKind.toLowerCase();
                       return (
                         <div
                           key={component.id}
@@ -445,10 +455,8 @@ export default function SubjectsPage() {
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="tag tone-muted">{COMPONENT_KIND_LABEL[component.kind]}</span>
-                              <span className="text-sm font-medium leading-6 text-text">
-                                {componentDisplayName(component)}
-                              </span>
+                              {showKindTag ? <span className="tag tone-muted">{localizedKind}</span> : null}
+                              <span className="text-sm font-medium leading-6 text-text">{displayCompName}</span>
                               {compRoom ? (
                                 <span className="tag tone-muted">
                                   <MapPin size={10} aria-hidden="true" />
@@ -457,13 +465,19 @@ export default function SubjectsPage() {
                               ) : null}
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] leading-5 text-text-muted">
-                              <span>{component.required_count} required</span>
+                              <span>
+                                {component.required_count} {copy.subjects.required}
+                              </span>
                               <MetaSlash />
-                              <span>{component.total_possible} available</span>
+                              <span>
+                                {component.total_possible} {copy.subjects.available}
+                              </span>
                               {component.bonus_threshold !== null ? (
                                 <>
                                   <MetaSlash />
-                                  <span>bonus at {component.bonus_threshold}</span>
+                                  <span>
+                                    {copy.subjects.bonusAt} {component.bonus_threshold}
+                                  </span>
                                 </>
                               ) : null}
                             </div>
@@ -482,7 +496,7 @@ export default function SubjectsPage() {
                                   title={`Sync to all groups in ${activeGroup?.series ?? "series"}`}
                                 >
                                   <Radio size={13} aria-hidden="true" />
-                                  <span className="hidden sm:inline">Series sync</span>
+                                  <span className="hidden sm:inline">{copy.subjects.seriesSync}</span>
                                 </button>
                               ) : null}
                               <button
@@ -521,7 +535,7 @@ export default function SubjectsPage() {
                 <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
                   <h3 className="eyebrow inline-flex items-center gap-2">
                     <Link2 size={12} aria-hidden="true" />
-                    resources
+                    {copy.subjects.resources}
                     {subjectLinks.length > 0 ? (
                       <span className="text-text-muted">
                         {" "}
@@ -536,14 +550,12 @@ export default function SubjectsPage() {
                     disabled={!canMutate}
                   >
                     <Plus size={14} aria-hidden="true" />
-                    Add link
+                    {copy.subjects.addLink}
                   </button>
                 </div>
 
                 {subjectLinks.length === 0 ? (
-                  <p className="px-5 pb-5 text-sm leading-6 text-text-muted">
-                    No links yet. Gather the Moodle course, Drive folder, group chat, or slide deck here.
-                  </p>
+                  <p className="px-5 pb-5 text-sm leading-6 text-text-muted">{copy.subjects.noLinks}</p>
                 ) : (
                   <div className="border-t border-border">
                     {subjectLinks.map((link) => (
@@ -595,7 +607,7 @@ export default function SubjectsPage() {
               </article>
             );
           })}
-        </div>
+        </ScrollBatchContainer>
       )}
 
       {subjectModal && groupId ? (

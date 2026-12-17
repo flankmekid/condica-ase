@@ -1,40 +1,55 @@
+"use client";
+
 import { Smartphone } from "lucide-react";
+import { useI18n } from "@/components/LanguageProvider";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 
 export function SettingsInstall() {
+  const { mode, copy } = useI18n();
+  const isRo = mode === "ro";
+
   return (
-    <SettingsSection
-      icon={Smartphone}
-      title="Install on phone"
-      description="apocrypha / ase is a PWA. Install it once and it opens without browser chrome."
-    >
+    <SettingsSection icon={Smartphone} title={copy.settings.installTitle} description={copy.settings.installSubtitle}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="panel-quiet p-4">
           <p className="eyebrow">iphone / ipad</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-sm leading-6 text-text-secondary">
-            <li>Open the site in Safari while signed in.</li>
+            <li>{isRo ? "Deschide site-ul în Safari." : "Open the site in Safari."}</li>
             <li>
-              Tap the Share button, then <span className="text-text">Add to Home Screen</span>.
+              {isRo ? (
+                <>
+                  Apasă Share, apoi <span className="text-text">Add to Home Screen</span>.
+                </>
+              ) : (
+                <>
+                  Tap Share, then <span className="text-text">Add to Home Screen</span>.
+                </>
+              )}
             </li>
-            <li>Confirm with Add. The mark opens the installed app.</li>
+            <li>{isRo ? "Confirmă cu Add." : "Confirm with Add."}</li>
           </ol>
         </div>
         <div className="panel-quiet p-4">
           <p className="eyebrow">android</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-sm leading-6 text-text-secondary">
-            <li>Open the site in Chrome while signed in.</li>
+            <li>{isRo ? "Deschide site-ul în Chrome." : "Open the site in Chrome."}</li>
             <li>
-              Open the three-dot menu and choose <span className="text-text">Install app</span> or{" "}
-              <span className="text-text">Add to Home screen</span>.
+              {isRo ? (
+                <>
+                  Deschide meniul ⋮ și alege <span className="text-text">Install app</span> /{" "}
+                  <span className="text-text">Add to Home screen</span>.
+                </>
+              ) : (
+                <>
+                  Open the ⋮ menu and choose <span className="text-text">Install app</span> or{" "}
+                  <span className="text-text">Add to Home screen</span>.
+                </>
+              )}
             </li>
-            <li>Confirm. The app appears with the other home screen icons.</li>
+            <li>{isRo ? "Confirmă instalarea." : "Confirm."}</li>
           </ol>
         </div>
       </div>
-      <p className="hint mt-3">
-        Load Today and Week once after installing so the service worker has a copy. Live data, attendance edits, and
-        shared changes still need a connection.
-      </p>
     </SettingsSection>
   );
 }

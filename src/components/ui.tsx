@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LoaderCircle, type LucideIcon } from "lucide-react";
+import { HeaderReveal } from "@/components/HeaderReveal";
 
 export function cn(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(" ");
@@ -35,14 +36,15 @@ export function PageHeader({
   compact?: boolean;
 }) {
   return (
-    <header className={compact ? "mb-3 sm:mb-4" : "mb-7"}>
+    <HeaderReveal className={compact ? "mb-3 sm:mb-4" : "mb-7"}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="section-heading">
+          <div data-header-item className="section-heading">
             <span className="index">{index}</span>
             <span>{label}</span>
           </div>
           <h1
+            data-header-item
             className={
               compact
                 ? "mt-1.5 text-balance text-2xl font-semibold leading-[1.08] tracking-[-0.035em] text-text sm:text-3xl"
@@ -52,19 +54,26 @@ export function PageHeader({
             {title}
           </h1>
           {description ? (
-            <p className={compact ? "mt-2 hidden max-w-2xl text-sm leading-6 text-text-muted sm:block" : "mt-3 max-w-2xl text-sm leading-6 text-text-muted"}>
+            <p
+              data-header-item
+              className={
+                compact
+                  ? "mt-2 hidden max-w-2xl text-sm leading-6 text-text-muted sm:block"
+                  : "mt-3 max-w-2xl text-sm leading-6 text-text-muted"
+              }
+            >
               {description}
             </p>
           ) : null}
         </div>
         {meta || actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div data-header-item className="flex shrink-0 flex-wrap items-center gap-2">
             {meta}
             {actions}
           </div>
         ) : null}
       </div>
-    </header>
+    </HeaderReveal>
   );
 }
 

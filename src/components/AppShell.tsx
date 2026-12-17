@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -11,6 +11,8 @@ import {
   CalendarRange,
   ChevronDown,
   Ellipsis,
+  Eye,
+  EyeOff,
   GraduationCap,
   History,
   LogOut,
@@ -25,11 +27,14 @@ import { Drawer } from "@/components/Drawer";
 import { useGroup } from "@/components/GroupProvider";
 import { GroupSwitcherModal } from "@/components/GroupSwitcherModal";
 import { useI18n } from "@/components/LanguageProvider";
+import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { OnboardingView } from "@/components/OnboardingView";
+import { UserAvatar } from "@/components/UserAvatar";
 import { buttonClass, cn, PageLoader, Spinner } from "@/components/ui";
 import { getGroupLabel } from "@/lib/env";
 import { formatGroupCompact, formatGroupFull } from "@/lib/groups";
+import { Flip, gsap, MOTION, useGSAP } from "@/lib/motion";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type NavItem = {
@@ -81,10 +86,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const online = useOnline();
   const { copy } = useI18n();
+  const { reducedMotion } = useMotion();
   const { profile, email, activeGroup, loading: groupLoading, isAdmin } = useGroup();
   const [moreOpen, setMoreOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const sidebarDotRef = useRef<HTMLSpanElement>(null);
+  const sidebarReadyRef = useRef(false);
+
+  const mobileNavRef = useRef<HTMLDivElement>(null);
+  const mobileBarRef = useRef<HTMLSpanElement>(null);
+  const mobileReadyRef = useRef(false);
+
+  const routeRef = useRef<HTMLDivElement>(null);
+  const offlineRef = useRef<HTMLDivElement>(null);
 
   const navLabelMap: Record<string, string> = {
     "/": copy.nav.today,
@@ -111,6 +129,107 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMoreOpen(false);
   }, [pathname]);
+
+  useGSAP(
+    () => {
+      const nav = sidebarNavRef.current;
+      const dot = sidebarDotRef.current;
+      if (!nav || !dot) {
+        return;
+      }
+      const target = nav.querySelector<HTMLElement>("[data-nav-slot-active='true']");
+      if (!target) {
+        gsap.set(dot, { autoAlpha: 0 });
+        sidebarReadyRef.current = false;
+        return;
+      }
+      const animate = sidebarReadyRef.current && !reducedMotion;
+      gsap.set(dot, { autoAlpha: 1 });
+      Flip.fit(dot, target, {
+        duration: animate ? MOTION.duration.editorial : 0,
+        ease: MOTION.ease.editorial,
+        absolute: true
+      });
+      sidebarReadyRef.current = true;
+    },
+    { dependencies: [pathname, reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      const nav = mobileNavRef.current;
+      const bar = mobileBarRef.current;
+      if (!nav || !bar) {
+        return;
+      }
+      const target = nav.querySelector<HTMLElement>("[data-tab-slot-active='true']");
+      if (!target) {
+        gsap.set(bar, { autoAlpha: 0 });
+        mobileReadyRef.current = false;
+        return;
+      }
+      const animate = mobileReadyRef.current && !reducedMotion;
+      gsap.set(bar, { autoAlpha: 1 });
+      Flip.fit(bar, target, {
+        duration: animate ? MOTION.duration.editorial : 0,
+        ease: MOTION.ease.editorial,
+        absolute: true
+      });
+      mobileReadyRef.current = true;
+    },
+    { dependencies: [pathname, moreOpen, reducedMotion] }
+  );
+
+  useEffect(() => {
+    function syncIndicators() {
+      const sTarget = sidebarNavRef.current?.querySelector<HTMLElement>("[data-nav-slot-active='true']");
+      if (sidebarDotRef.current && sTarget) {
+        Flip.fit(sidebarDotRef.current, sTarget, { duration: 0, absolute: true });
+      }
+      const mTarget = mobileNavRef.current?.querySelector<HTMLElement>("[data-tab-slot-active='true']");
+      if (mobileBarRef.current && mTarget) {
+        Flip.fit(mobileBarRef.current, mTarget, { duration: 0, absolute: true });
+      }
+    }
+    window.addEventListener("resize", syncIndicators);
+    return () => window.removeEventListener("resize", syncIndicators);
+  }, []);
+
+  useGSAP(
+    () => {
+      if (!routeRef.current || reducedMotion) {
+        return;
+      }
+      gsap.fromTo(
+        routeRef.current,
+        { opacity: 0, y: 8 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: MOTION.duration.ui,
+          ease: MOTION.ease.ui,
+          clearProps: "transform,opacity"
+        }
+      );
+    },
+    { dependencies: [pathname, reducedMotion] }
+  );
+
+  useGSAP(
+    () => {
+      if (online || !offlineRef.current || reducedMotion) {
+        return;
+      }
+      gsap.from(offlineRef.current, {
+        opacity: 0,
+        y: -8,
+        duration: MOTION.duration.ui,
+        ease: MOTION.ease.ui,
+        clearProps: "transform,opacity"
+      });
+    },
+    { dependencies: [online, reducedMotion] }
+  );
 
   async function signOut() {
     setSigningOut(true);
@@ -161,7 +280,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <div className="hairline mx-4" />
-        <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main navigation">
+        <nav ref={sidebarNavRef} className="relative mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main navigation">
+          <span
+            ref={sidebarDotRef}
+            className="pointer-events-none invisible absolute left-0 top-0 z-10 h-1.5 w-1.5 rounded-full bg-accent"
+            aria-hidden="true"
+          />
           {NAV_ITEMS.map((item) => {
             const active = isRouteActive(pathname, item.href);
             return (
@@ -178,14 +302,36 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <span className="w-5 font-mono text-[10px] tabular-nums text-text-muted">{item.index}</span>
                 <span>{navLabelMap[item.href] ?? item.label}</span>
-                {active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" /> : null}
+                <span
+                  data-nav-slot-active={active ? "true" : "false"}
+                  className="ml-auto h-1.5 w-1.5 shrink-0"
+                  aria-hidden="true"
+                />
               </Link>
             );
           })}
         </nav>
-        <div className="border-t border-border px-5 py-4">
-          <p className="truncate text-sm font-medium text-text">{displayName || " "}</p>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">{email || " "}</p>
+        <div className="border-t border-border px-4 py-4">
+          <div className="flex items-center gap-2.5">
+            <UserAvatar name={displayName} avatarPath={profile?.avatar_path} size={34} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-text">{displayName || " "}</p>
+              {showEmail && email ? (
+                <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">{email}</p>
+              ) : null}
+            </div>
+            {email ? (
+              <button
+                type="button"
+                onClick={() => setShowEmail((current) => !current)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                aria-label={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+                title={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+              >
+                {showEmail ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             className={buttonClass("ghost", "sm", "mt-3 w-full justify-start")}
@@ -228,6 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {!online ? (
           <div
+            ref={offlineRef}
             role="status"
             className="offline-banner sticky z-30 flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs leading-5 text-text-muted"
           >
@@ -237,7 +384,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
 
         <main id="main" className="mx-auto w-full max-w-[1360px] px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-9 xl:px-10">
-          {groupLoading ? <PageLoader /> : needsOnboarding ? <OnboardingView /> : children}
+          {groupLoading ? (
+            <PageLoader />
+          ) : needsOnboarding ? (
+            <OnboardingView />
+          ) : (
+            <div key={pathname} ref={routeRef}>
+              {children}
+            </div>
+          )}
         </main>
       </div>
 
@@ -245,9 +400,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface lg:hidden"
         aria-label="Mobile navigation"
       >
-        <div className="mx-auto grid max-w-2xl grid-cols-5 pb-[env(safe-area-inset-bottom)]">
+        <div ref={mobileNavRef} className="relative mx-auto grid max-w-2xl grid-cols-5 pb-[env(safe-area-inset-bottom)]">
+          <span
+            ref={mobileBarRef}
+            className="pointer-events-none invisible absolute left-0 top-0 z-10 h-0.5 w-8 rounded-full bg-accent"
+            aria-hidden="true"
+          />
           {MOBILE_TABS.map((item) => {
-            const active = isRouteActive(pathname, item.href);
+            const active = isRouteActive(pathname, item.href) && !moreOpen;
             const Icon = item.icon;
             return (
               <Link
@@ -259,7 +419,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   active ? "text-text" : "text-text-muted hover:text-text"
                 )}
               >
-                {active ? <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" aria-hidden="true" /> : null}
+                <span
+                  data-tab-slot-active={active ? "true" : "false"}
+                  className="pointer-events-none absolute top-0 h-0.5 w-8"
+                  aria-hidden="true"
+                />
                 <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
                 <span>{mobileLabelMap[item.href] ?? item.label}</span>
               </Link>
@@ -275,7 +439,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
           >
-            {moreActive || moreOpen ? <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" aria-hidden="true" /> : null}
+            <span
+              data-tab-slot-active={moreActive || moreOpen ? "true" : "false"}
+              className="pointer-events-none absolute top-0 h-0.5 w-8"
+              aria-hidden="true"
+            />
             <Ellipsis size={20} strokeWidth={1.9} aria-hidden="true" />
             <span>{copy.mobileTabs.more}</span>
           </button>
@@ -324,8 +492,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="mt-6 border-t border-border pt-5">
           <p className="eyebrow">{copy.nav.signedIn}</p>
-          <p className="mt-2 truncate text-sm font-medium text-text">{displayName || " "}</p>
-          <p className="mt-1 truncate font-mono text-[10px] text-text-muted">{email || " "}</p>
+          <div className="mt-2.5 flex items-center gap-3">
+            <UserAvatar name={displayName} avatarPath={profile?.avatar_path} size={36} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-text">{displayName || " "}</p>
+              {showEmail && email ? (
+                <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">{email}</p>
+              ) : null}
+            </div>
+            {email ? (
+              <button
+                type="button"
+                onClick={() => setShowEmail((current) => !current)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text"
+                aria-label={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+              >
+                {showEmail ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             className={buttonClass("secondary", "md", "mt-4 w-full")}

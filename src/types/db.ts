@@ -167,6 +167,7 @@ export type GroupMemberDetailRow = {
   user_id: string;
   display_name: string;
   email: string;
+  avatar_path?: string | null;
   role: GroupRole;
   is_admin: boolean;
   joined_at: string;
@@ -178,6 +179,7 @@ export type GroupJoinRequestDetailRow = {
   user_id: string;
   display_name: string;
   email: string;
+  avatar_path?: string | null;
   note: string | null;
   status: JoinRequestStatus;
   created_at: string;
@@ -230,6 +232,7 @@ export type SemesterBreakInsert = {
 export type ProfileRow = {
   id: string;
   display_name: string;
+  avatar_path?: string | null;
   is_admin: boolean;
   active_group_id: string | null;
   created_at: string;
@@ -239,6 +242,7 @@ export type ProfileRow = {
 export type ProfileInsert = {
   id: string;
   display_name: string;
+  avatar_path?: string | null;
   is_admin?: boolean;
   active_group_id?: string | null;
   created_at?: string;
@@ -248,6 +252,7 @@ export type ProfileInsert = {
 export type ProfileUpdate = {
   id?: string;
   display_name?: string;
+  avatar_path?: string | null;
   active_group_id?: string | null;
   updated_at?: string;
 };

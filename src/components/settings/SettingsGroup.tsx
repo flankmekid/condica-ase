@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, KeyRound, Plus, Shield, Trash2, UserCheck, UserMinus, Users, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, KeyRound, Plus, Shield, Trash2, UserCheck, UserMinus, Users, X } from "lucide-react";
 import { useGroup } from "@/components/GroupProvider";
+import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useToast } from "@/components/ToastProvider";
+import { UserAvatar } from "@/components/UserAvatar";
 import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
@@ -40,12 +42,14 @@ const MAX_USE_OPTIONS = [
 
 export function SettingsGroup() {
   const { userId, activeGroup, activeRole, isAdmin, canManage } = useGroup();
+  const { copy, locale } = useI18n();
   const online = useOnline();
   const { notify } = useToast();
 
   const [members, setMembers] = useState<GroupMemberDetailRow[]>([]);
   const [invites, setInvites] = useState<GroupInviteRow[]>([]);
   const [requests, setRequests] = useState<GroupJoinRequestDetailRow[]>([]);
+  const [showMemberEmails, setShowMemberEmails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,11 +257,7 @@ export function SettingsGroup() {
   }
 
   return (
-    <SettingsSection
-      icon={Users}
-      title="Group, Invites & Roles"
-      description={`${formatGroupFull(activeGroup)} (${activeGroup.code}). Manage invite codes, join requests, and member permissions.`}
-    >
+    <SettingsSection icon={Users} title={copy.settings.groupTitle}>
       {loading ? (
         <div className="space-y-3">
           <div className="skeleton h-16 w-full" />
@@ -274,9 +274,11 @@ export function SettingsGroup() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-bg px-4 py-3">
             <div>
-              <p className="eyebrow">active group</p>
+              <p className="eyebrow">{copy.settings.activeGroup}</p>
               <p className="mt-1 font-mono text-sm font-semibold text-text">{formatGroupFull(activeGroup)}</p>
-              <p className="mt-0.5 font-mono text-[11px] text-text-muted">group code: {activeGroup.code}</p>
+              <p className="mt-0.5 font-mono text-[11px] text-text-muted">
+                {copy.settings.groupCode}: {activeGroup.code}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {activeRole ? (
@@ -296,10 +298,10 @@ export function SettingsGroup() {
               <div className="border-t border-border pt-5">
                 <h3 className="eyebrow flex items-center gap-1.5">
                   <UserCheck size={13} aria-hidden="true" />
-                  pending join requests ({requests.length})
+                  {copy.settings.pendingRequests} ({requests.length})
                 </h3>
                 {requests.length === 0 ? (
-                  <p className="hint mt-2">No pending requests from the ASE group browser.</p>
+                  <p className="hint mt-2">{copy.settings.noPendingRequests}</p>
                 ) : (
                   <ul className="mt-3 space-y-2">
                     {requests.map((req) => (
@@ -307,10 +309,15 @@ export function SettingsGroup() {
                         key={req.id}
                         className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-bg px-3.5 py-3"
                       >
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-text">{req.display_name}</p>
-                          <p className="mt-0.5 break-all font-mono text-[11px] text-text-muted">{req.email}</p>
-                          {req.note ? <p className="mt-1.5 text-xs text-text-secondary">{req.note}</p> : null}
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <UserAvatar name={req.display_name} avatarPath={req.avatar_path} size={32} />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-text">{req.display_name}</p>
+                            {showMemberEmails && req.email ? (
+                              <p className="mt-0.5 break-all font-mono text-[11px] text-text-muted">{req.email}</p>
+                            ) : null}
+                            {req.note ? <p className="mt-1 text-xs text-text-secondary">{req.note}</p> : null}
+                          </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <button
@@ -320,7 +327,7 @@ export function SettingsGroup() {
                             disabled={!online || busyId === req.id}
                           >
                             {busyId === req.id ? <Spinner size={13} /> : <Check size={13} aria-hidden="true" />}
-                            Approve
+                            {copy.settings.approve}
                           </button>
                           <button
                             type="button"
@@ -441,7 +448,7 @@ export function SettingsGroup() {
                             </div>
                             <p className="mt-1 font-mono text-[11px] text-text-muted">
                               {invite.uses_count} / {invite.max_uses ?? "∞"} uses
-                              {invite.expires_at ? ` / expires ${formatTimestamp(invite.expires_at)}` : " / no expiry"}
+                              {invite.expires_at ? ` / expires ${formatTimestamp(invite.expires_at, undefined, locale)}` : ""}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
@@ -483,15 +490,18 @@ export function SettingsGroup() {
           ) : null}
 
           <div className="border-t border-border pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="eyebrow">members ({members.length})</h3>
-              <p className="meta">
-                {isAdmin
-                  ? "admin: can assign any role"
-                  : canManage
-                    ? "can assign editors"
-                    : "students can contribute shared links"}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="eyebrow">
+                {copy.settings.members} ({members.length})
+              </h3>
+              <button
+                type="button"
+                className={buttonClass("ghost", "sm", "min-h-8 px-2")}
+                onClick={() => setShowMemberEmails((current) => !current)}
+              >
+                {showMemberEmails ? <EyeOff size={13} aria-hidden="true" /> : <Eye size={13} aria-hidden="true" />}
+                <span>{showMemberEmails ? copy.settings.hideEmails : copy.settings.showEmails}</span>
+              </button>
             </div>
             <ul className="mt-3 space-y-2">
               {members.map((member) => {
@@ -505,13 +515,18 @@ export function SettingsGroup() {
                     key={member.user_id}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-bg px-3.5 py-2.5"
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-medium text-text">{member.display_name}</span>
-                        {isSelf ? <span className="tag tone-accent">you</span> : null}
-                        {member.is_admin ? <span className="tag tone-danger">admin</span> : null}
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <UserAvatar name={member.display_name} avatarPath={member.avatar_path} size={32} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-medium text-text">{member.display_name}</span>
+                          {isSelf ? <span className="tag tone-accent">you</span> : null}
+                          {member.is_admin ? <span className="tag tone-danger">admin</span> : null}
+                        </div>
+                        {showMemberEmails && member.email ? (
+                          <p className="mt-0.5 break-all font-mono text-[11px] text-text-muted">{member.email}</p>
+                        ) : null}
                       </div>
-                      <p className="mt-0.5 break-all font-mono text-[11px] text-text-muted">{member.email}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {assignable.length > 0 && !isSelf ? (
