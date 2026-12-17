@@ -24,7 +24,35 @@ export type WeekTimetableExamEntry = {
   timestamp: number;
 };
 
-const PX_PER_HOUR = 60;
+const DEFAULT_START_MIN = 7 * 60 + 30; // 07:30
+const DEFAULT_END_MIN = 21 * 60; // 21:00
+const SLOT_DURATION_MIN = 90; // 1h 30m class
+const BREAK_DURATION_MIN = 10; // 10m break
+const SLOT_STRIDE_MIN = SLOT_DURATION_MIN + BREAK_DURATION_MIN; // 100m
+const PX_PER_MIN = 1.2; // 108px per 90m class, 12px per 10m break
+
+type AseSlotBand = {
+  startMin: number;
+  endMin: number;
+  breakEndMin: number;
+};
+
+function buildAseSlots(startBound: number, endBound: number): AseSlotBand[] {
+  const slots: AseSlotBand[] = [];
+  let cursor = DEFAULT_START_MIN;
+  while (cursor - SLOT_STRIDE_MIN >= startBound) {
+    cursor -= SLOT_STRIDE_MIN;
+  }
+  while (cursor < endBound) {
+    const endMin = Math.min(endBound, cursor + SLOT_DURATION_MIN);
+    const breakEndMin = Math.min(endBound, endMin + BREAK_DURATION_MIN);
+    if (endMin - cursor >= 30) {
+      slots.push({ startMin: cursor, endMin, breakEndMin });
+    }
+    cursor += SLOT_STRIDE_MIN;
+  }
+  return slots;
+}
 
 type PositionedOccurrence = {
   occurrence: EffectiveOccurrence;
@@ -157,8 +185,8 @@ export function WeekTimetableGrid({
   const allExams = weekDates.flatMap((date) => examsByDate.get(date) ?? []);
   const duplicateExamIds = detectDuplicateExamIds(allExams);
 
-  let minMinutes = 8 * 60;
-  let maxMinutes = 20 * 60;
+  let minMinutes = DEFAULT_START_MIN;
+  let maxMinutes = DEFAULT_END_MIN;
   for (const occ of allOccurrences) {
     minMinutes = Math.min(minMinutes, timeToMinutes(occ.startTime));
     maxMinutes = Math.max(maxMinutes, timeToMinutes(occ.endTime));
@@ -167,26 +195,27 @@ export function WeekTimetableGrid({
     const m = timeToMinutes(ex.time);
     if (m > 0) {
       minMinutes = Math.min(minMinutes, m);
-      maxMinutes = Math.max(maxMinutes, m + 60);
+      maxMinutes = Math.max(maxMinutes, m + 30);
     }
   }
 
-  const startHour = Math.max(6, Math.floor(minMinutes / 60));
-  const endHour = Math.min(23, Math.max(startHour + 8, Math.ceil(maxMinutes / 60)));
-  const startMinBound = startHour * 60;
-  const totalHeight = (endHour - startHour) * PX_PER_HOUR;
-  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
+  const startMinBound =
+    minMinutes < DEFAULT_START_MIN ? Math.max(6 * 60, Math.floor(minMinutes / 30) * 30) : DEFAULT_START_MIN;
+  const endMinBound =
+    maxMinutes > DEFAULT_END_MIN ? Math.min(23 * 60, Math.ceil(maxMinutes / 30) * 30) : DEFAULT_END_MIN;
+  const totalHeight = Math.round((endMinBound - startMinBound) * PX_PER_MIN);
+  const aseSlots = buildAseSlots(startMinBound, endMinBound);
 
   const weekendHasItems = weekDates.slice(5).some(
     (date) => (occurrencesByDate.get(date)?.length ?? 0) > 0 || (examsByDate.get(date)?.length ?? 0) > 0
   );
   const gridTemplate = weekendHasItems
-    ? "56px repeat(7, minmax(0, 1fr))"
-    : "56px repeat(5, minmax(0, 1fr)) minmax(76px, 0.34fr) minmax(76px, 0.34fr)";
+    ? "64px repeat(7, minmax(0, 1fr))"
+    : "64px repeat(5, minmax(0, 1fr)) minmax(76px, 0.34fr) minmax(76px, 0.34fr)";
 
   const nowMinutes = nowClock ? timeToMinutes(nowClock) : -1;
-  const showNowLine = nowMinutes >= startMinBound && nowMinutes <= endHour * 60;
-  const nowTopPx = ((nowMinutes - startMinBound) / 60) * PX_PER_HOUR;
+  const showNowLine = nowMinutes >= startMinBound && nowMinutes <= endMinBound;
+  const nowTopPx = (nowMinutes - startMinBound) * PX_PER_MIN;
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -271,20 +300,43 @@ export function WeekTimetableGrid({
 
       {/* Time Grid Body */}
       <div className="grid" style={{ gridTemplateColumns: gridTemplate }}>
-        {/* Time Axis */}
+        {/* Time Axis (ASE 1h30 + 10m break slots, 07:30–21:00) */}
         <div className="relative border-r border-border bg-bg/40" style={{ height: totalHeight }}>
-          {hours.slice(0, -1).map((hour) => {
-            const top = (hour - startHour) * PX_PER_HOUR;
+          {aseSlots.map((slot, index) => {
+            const top = (slot.startMin - startMinBound) * PX_PER_MIN;
+            const slotHeight = (slot.endMin - slot.startMin) * PX_PER_MIN;
+            const breakHeight = (slot.breakEndMin - slot.endMin) * PX_PER_MIN;
             return (
-              <div
-                key={hour}
-                className="absolute inset-x-0 flex justify-end pr-2 font-mono text-[11px] leading-none tabular-nums text-text-muted"
-                style={{ top: top + 4 }}
-              >
-                {minutesToTime(hour * 60)}
+              <div key={slot.startMin}>
+                <div
+                  className={cn(
+                    "absolute inset-x-0 flex flex-col justify-between px-2 py-1.5 text-right font-mono tabular-nums",
+                    index > 0 ? "border-t border-border/70" : ""
+                  )}
+                  style={{ top, height: slotHeight }}
+                >
+                  <span className="text-[11px] font-medium leading-none text-text-secondary">
+                    {minutesToTime(slot.startMin)}
+                  </span>
+                  <span className="text-[10px] leading-none text-text-muted/75">
+                    {minutesToTime(slot.endMin)}
+                  </span>
+                </div>
+                {breakHeight > 0 ? (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/50 bg-bg/70"
+                    style={{ top: top + slotHeight, height: breakHeight }}
+                    aria-hidden="true"
+                  />
+                ) : null}
               </div>
             );
           })}
+          <span
+            className="pointer-events-none absolute bottom-1 right-2 font-mono text-[10px] leading-none tabular-nums text-text-muted/75"
+          >
+            {minutesToTime(endMinBound)}
+          </span>
         </div>
 
         {/* Day Columns */}
@@ -304,20 +356,34 @@ export function WeekTimetableGrid({
               )}
               style={{ height: totalHeight }}
             >
-              {/* Hour lines */}
-              {hours.slice(1, -1).map((hour) => (
-                <div
-                  key={hour}
-                  className="pointer-events-none absolute inset-x-0 border-t border-border/60"
-                  style={{ top: (hour - startHour) * PX_PER_HOUR }}
-                />
-              ))}
+              {/* ASE slot guide lines & 10-min break bands */}
+              {aseSlots.map((slot, index) => {
+                const top = (slot.startMin - startMinBound) * PX_PER_MIN;
+                const slotHeight = (slot.endMin - slot.startMin) * PX_PER_MIN;
+                const breakHeight = (slot.breakEndMin - slot.endMin) * PX_PER_MIN;
+                return (
+                  <div key={slot.startMin}>
+                    {index > 0 ? (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 border-t border-border/65"
+                        style={{ top }}
+                      />
+                    ) : null}
+                    {breakHeight > 0 ? (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/45 bg-bg/35"
+                        style={{ top: top + slotHeight, height: breakHeight }}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
 
               {/* Exam start-time pin markers (no invented duration) */}
               {dayExams.map((entry) => {
                 const m = timeToMinutes(entry.time);
-                if (m < startMinBound || m > endHour * 60) return null;
-                const top = ((m - startMinBound) / 60) * PX_PER_HOUR;
+                if (m < startMinBound || m > endMinBound) return null;
+                const top = (m - startMinBound) * PX_PER_MIN;
                 return (
                   <div
                     key={`exam-pin:${entry.exam.id}`}
@@ -345,9 +411,9 @@ export function WeekTimetableGrid({
               {/* Positioned Occurrences */}
               {positioned.map((item) => {
                 const { occurrence, startMin, endMin, lane, laneCount, hasOverlap, isPossibleDuplicate } = item;
-                const top = Math.max(0, ((startMin - startMinBound) / 60) * PX_PER_HOUR) + 2;
-                const rawHeight = ((endMin - startMin) / 60) * PX_PER_HOUR - 4;
-                const height = Math.max(46, rawHeight);
+                const top = Math.max(0, (startMin - startMinBound) * PX_PER_MIN) + 1;
+                const rawHeight = (endMin - startMin) * PX_PER_MIN - 2;
+                const height = Math.max(54, rawHeight);
                 const widthPct = 100 / laneCount;
                 const leftPct = lane * widthPct;
                 const componentName = occurrence.componentLabel?.trim() || copy.componentKind[occurrence.componentKind];
@@ -358,7 +424,7 @@ export function WeekTimetableGrid({
                     type="button"
                     onClick={() => onSelectOccurrence(occurrence)}
                     className={cn(
-                      "absolute z-10 flex flex-col overflow-hidden rounded-md border border-border bg-bg px-2 py-1.5 text-left transition-colors hover:z-20 hover:border-text-muted hover:bg-surface-hover focus-visible:z-30",
+                      "absolute z-10 flex flex-col justify-between overflow-hidden rounded-md border border-border bg-bg px-2.5 py-2 text-left transition-colors hover:z-20 hover:border-text-muted hover:bg-surface-hover focus-visible:z-30",
                       occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
                     )}
                     style={{
@@ -374,43 +440,58 @@ export function WeekTimetableGrid({
                       occurrence.isCancelled ? ", cancelled" : ""
                     }${hasOverlap ? `, ${copy.week.overlapWarning}` : ""}`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate font-mono text-[10px] leading-tight tabular-nums text-text-muted">
-                        {occurrence.startTime}–{occurrence.endTime}
-                      </span>
-                      {hasOverlap || isPossibleDuplicate ? (
-                        <span
-                          className="shrink-0 text-status-warn-ink"
-                          title={isPossibleDuplicate ? copy.week.possibleDuplicate : copy.week.overlapWarning}
-                        >
-                          <AlertTriangle size={11} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate font-mono text-[10px] leading-tight tabular-nums text-text-muted">
+                          {occurrence.startTime}–{occurrence.endTime}
                         </span>
-                      ) : null}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {occurrence.exceptionType ? (
+                            <span
+                              className={cn(
+                                "tag px-1.5 py-0 text-[9px] leading-4",
+                                EXCEPTION_TYPE_CLASS[occurrence.exceptionType]
+                              )}
+                            >
+                              {copy.exceptionType[occurrence.exceptionType]}
+                            </span>
+                          ) : null}
+                          {hasOverlap || isPossibleDuplicate ? (
+                            <span
+                              className="shrink-0 text-status-warn-ink"
+                              title={isPossibleDuplicate ? copy.week.possibleDuplicate : copy.week.overlapWarning}
+                            >
+                              <AlertTriangle size={11} aria-hidden="true" />
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <p
+                        className="mt-1 line-clamp-2 text-xs font-semibold leading-[1.28] text-text"
+                        title={occurrence.subjectName}
+                      >
+                        {occurrence.subjectName}
+                      </p>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-text">
-                      {occurrence.subjectName}
-                    </p>
-                    <div className="mt-auto pt-1">
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] leading-tight text-text-muted">
-                        <span className="inline-flex items-center gap-0.5 truncate">
+                    <div className="min-w-0 pt-1">
+                      <div className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] leading-tight text-text-muted">
+                        <span className="inline-flex shrink-0 items-center gap-0.5">
                           <MapPin size={9} aria-hidden="true" />
                           {occurrence.roomLabel}
                         </span>
-                        <span className="truncate opacity-80">{componentName}</span>
+                        <span className="truncate opacity-85">{componentName}</span>
                       </div>
                       {occurrence.professorName &&
                       occurrence.professorName.toLowerCase() !== componentName.toLowerCase() &&
-                      height >= 64 ? (
-                        <p className="mt-0.5 truncate font-mono text-[10px] leading-tight text-text-muted/75" title={occurrence.professorName}>
+                      height >= 84 ? (
+                        <p
+                          className="mt-0.5 truncate font-mono text-[10px] leading-tight text-text-muted/80"
+                          title={occurrence.professorName}
+                        >
                           {occurrence.professorName}
                         </p>
                       ) : null}
                     </div>
-                    {occurrence.exceptionType && height >= 76 ? (
-                      <span className={cn("tag mt-1 w-fit py-0 text-[10px]", EXCEPTION_TYPE_CLASS[occurrence.exceptionType])}>
-                        {copy.exceptionType[occurrence.exceptionType]}
-                      </span>
-                    ) : null}
                   </button>
                 );
               })}
