@@ -10,7 +10,16 @@ import type {
   SubjectRow,
   WeekParity
 } from "@/types/db";
-import { addDays, isoDayOfWeek, mondayOf, normalizeTime, parseDateOnly, timeToMinutes } from "@/lib/time";
+import {
+  addDays,
+  isoDayOfWeek,
+  mondayOf,
+  normalizeTime,
+  parseDateOnly,
+  timeToMinutes,
+  weekNumberInSemester,
+  type DateRange
+} from "@/lib/time";
 
 export type OccurrenceSource = "regular" | "moved" | "makeup";
 
@@ -25,6 +34,7 @@ export interface EffectiveOccurrence {
   subjectShortName: string | null;
   subjectColor: string;
   subjectIsPersonal: boolean;
+  professorName: string | null;
   componentKind: ComponentKind;
   componentLabel: string | null;
   roomId: string | null;
@@ -55,12 +65,18 @@ export interface ResolveOccurrencesArgs {
 
 export function weekParityForDate(
   semester: Pick<SemesterRow, "start_date" | "first_week_parity">,
-  targetDate: string
+  targetDate: string,
+  breaks: ReadonlyArray<DateRange> = []
 ): WeekParity {
-  const startMonday = parseDateOnly(mondayOf(semester.start_date)).getTime();
-  const targetMonday = parseDateOnly(mondayOf(targetDate)).getTime();
-  const weeksElapsed = Math.floor((targetMonday - startMonday) / 604800000);
-  if (weeksElapsed % 2 === 0) {
+  let weeksElapsed: number;
+  if (breaks.length > 0 && mondayOf(targetDate) >= mondayOf(semester.start_date)) {
+    weeksElapsed = Math.max(0, weekNumberInSemester(semester.start_date, targetDate, breaks) - 1);
+  } else {
+    const startMonday = parseDateOnly(mondayOf(semester.start_date)).getTime();
+    const targetMonday = parseDateOnly(mondayOf(targetDate)).getTime();
+    weeksElapsed = Math.floor((targetMonday - startMonday) / 604800000);
+  }
+  if (((weeksElapsed % 2) + 2) % 2 === 0) {
     return semester.first_week_parity;
   }
   return semester.first_week_parity === "odd" ? "even" : "odd";
@@ -194,6 +210,7 @@ export function resolveOccurrences(args: ResolveOccurrencesArgs): EffectiveOccur
       subjectShortName: subject.short_name,
       subjectColor: subject.color,
       subjectIsPersonal: subject.is_personal,
+      professorName: subject.professor_name?.trim() || null,
       componentKind: component.kind,
       componentLabel: component.label,
       roomId: room.roomId,
@@ -206,7 +223,7 @@ export function resolveOccurrences(args: ResolveOccurrencesArgs): EffectiveOccur
       exceptionReason: input.exception?.reason ?? null,
       exceptionOwnerId: input.exception?.owner_id ?? null,
       isPersonalException: Boolean(input.exception && input.exception.owner_id === userId),
-      parity: weekParityForDate(semester, input.date)
+      parity: weekParityForDate(semester, input.date, breaks)
     };
   }
 
@@ -214,7 +231,7 @@ export function resolveOccurrences(args: ResolveOccurrencesArgs): EffectiveOccur
   const dateIsBreak = (date: string) => breaks.some((item) => date >= item.start_date && date <= item.end_date);
 
   for (let date = startDate; date <= endDate; date = addDays(date, 1)) {
-    const parity = weekParityForDate(semester, date);
+    const parity = weekParityForDate(semester, date, breaks);
     if (dateIsBreak(date)) {
       continue;
     }

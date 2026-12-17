@@ -17,14 +17,20 @@ import { Flip, gsap, MOTION } from "@/lib/motion";
 
 type ToastTone = "success" | "error" | "info";
 
+type ToastAction = {
+  label: string;
+  onClick: () => void | Promise<void>;
+};
+
 type ToastItem = {
   id: string;
   message: string;
   tone: ToastTone;
+  action?: ToastAction;
 };
 
 type ToastContextValue = {
-  notify: (message: string, tone?: ToastTone) => void;
+  notify: (message: string, tone?: ToastTone, action?: ToastAction) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -107,13 +113,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const notify = useCallback(
-    (message: string, tone: ToastTone = "success") => {
+    (message: string, tone: ToastTone = "success", action?: ToastAction) => {
       counter.current += 1;
       const id = `${Date.now()}-${counter.current}`;
       enteringIdsRef.current.add(id);
       captureFlipState();
-      setToasts((current) => [...current.slice(-3), { id, message, tone }]);
-      const timer = window.setTimeout(() => dismiss(id), 4800);
+      setToasts((current) => [...current.slice(-3), { id, message, tone, action }]);
+      const timer = window.setTimeout(() => dismiss(id), action ? 6500 : 4800);
       timersRef.current.set(id, timer);
     },
     [captureFlipState, dismiss]
@@ -188,6 +194,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => dismiss(toast.id)}>
               {toast.message}
             </button>
+            {toast.action ? (
+              <button
+                type="button"
+                className="shrink-0 rounded border border-current/35 bg-bg/60 px-2.5 py-1 font-sans text-xs font-semibold transition-colors hover:bg-bg"
+                onClick={() => {
+                  const action = toast.action;
+                  dismiss(toast.id);
+                  void action?.onClick();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
           </div>
         ))}
       </div>

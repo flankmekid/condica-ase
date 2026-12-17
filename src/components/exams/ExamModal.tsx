@@ -13,7 +13,7 @@ import {
   type RoomInlineValue
 } from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, FormError, Spinner } from "@/components/ui";
+import { buttonClass, FormError, ScopeBanner, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { EXAM_TYPES, EXAM_TYPE_LABEL } from "@/lib/exams";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -210,6 +210,29 @@ export function ExamModal({
       }
     >
       <form id="exam-form" onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        <ScopeBanner
+          scope={
+            selectedSubject?.is_personal
+              ? "personal"
+              : showSeriesBroadcast && broadcastToSeries
+                ? "series"
+                : "group"
+          }
+          label={
+            selectedSubject?.is_personal
+              ? "Personal exam"
+              : showSeriesBroadcast && broadcastToSeries
+                ? `Series broadcast (${seriesName ?? "series"})`
+                : "Shared group exam"
+          }
+          detail={
+            selectedSubject?.is_personal
+              ? "Only visible on your account."
+              : showSeriesBroadcast && broadcastToSeries
+                ? "Date, room, and weights sync to the series; your grade stays private."
+                : "Date, room, and weights are shared with the group; your obtained grade stays private."
+          }
+        />
         <div>
           <label htmlFor="exam-subject" className="label">
             subject

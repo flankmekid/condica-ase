@@ -157,10 +157,59 @@ export function isDateInRange(value: string, start: string, end: string): boolea
   return value >= start && value <= end;
 }
 
-export function weekNumberInSemester(semesterStart: string, value: string): number {
+export type DateRange = {
+  start_date: string;
+  end_date: string;
+};
+
+export function isDateInBreaks(value: string, breaks: ReadonlyArray<DateRange>): boolean {
+  return breaks.some((item) => value >= item.start_date && value <= item.end_date);
+}
+
+/**
+ * Returns the covering break if every weekday (Mon–Fri) of the week containing `value`
+ * falls inside `breaks`. Single/two-day public holidays do not pause the week counter.
+ */
+export function vacationBreakForWeek<T extends DateRange>(
+  value: string,
+  breaks: ReadonlyArray<T>
+): T | null {
+  if (breaks.length === 0) {
+    return null;
+  }
+  const monday = mondayOf(value);
+  for (let offset = 0; offset < 5; offset += 1) {
+    const day = addDays(monday, offset);
+    if (!isDateInBreaks(day, breaks)) {
+      return null;
+    }
+  }
+  return breaks.find((item) => monday >= item.start_date && monday <= item.end_date) ?? breaks[0] ?? null;
+}
+
+export function isVacationWeek(value: string, breaks: ReadonlyArray<DateRange>): boolean {
+  return vacationBreakForWeek(value, breaks) !== null;
+}
+
+export function weekNumberInSemester(
+  semesterStart: string,
+  value: string,
+  breaks: ReadonlyArray<DateRange> = []
+): number {
   const startMonday = mondayOf(semesterStart);
   const targetMonday = mondayOf(value);
-  return Math.floor(diffCalendarDays(targetMonday, startMonday) / 7) + 1;
+  const rawWeeks = Math.floor(diffCalendarDays(targetMonday, startMonday) / 7);
+  if (rawWeeks < 0 || breaks.length === 0) {
+    return rawWeeks + 1;
+  }
+  let teachingWeeks = 0;
+  for (let step = 0; step <= rawWeeks; step += 1) {
+    const weekMonday = addDays(startMonday, step * 7);
+    if (!isVacationWeek(weekMonday, breaks)) {
+      teachingWeeks += 1;
+    }
+  }
+  return teachingWeeks;
 }
 
 function capitalize(value: string): string {

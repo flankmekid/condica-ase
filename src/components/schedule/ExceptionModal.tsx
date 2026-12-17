@@ -6,7 +6,7 @@ import { Modal } from "@/components/Modal";
 import { OverlayCancelButton } from "@/components/OverlayContext";
 import { useOnline } from "@/components/OfflineProvider";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, FormError, Spinner } from "@/components/ui";
+import { buttonClass, FormError, ScopeBanner, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import type { EffectiveOccurrence } from "@/lib/schedule";
 import { scopeOwnerId, type ExceptionMode, type OverrideScope } from "@/lib/schedule-scope";
@@ -158,6 +158,15 @@ export function ExceptionModal({
       }
     >
       <form id="exception-form" onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        <ScopeBanner
+          scope={scope === "personal" ? "personal" : "group"}
+          label={scope === "personal" ? "Personal override" : "Group-wide change"}
+          detail={
+            scope === "personal"
+              ? "This change only affects your own timetable."
+              : "This change will appear for everyone in the active group."
+          }
+        />
         <div className="flex flex-wrap items-center gap-2">
           <span className={scope === "group" ? "tag tone-accent" : "tag tone-muted"}>
             {scope === "group" ? "Group-wide" : "Just for me"}

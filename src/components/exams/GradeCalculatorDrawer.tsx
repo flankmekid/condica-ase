@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Target } from "lucide-react";
+import { Lock, RotateCcw, Target } from "lucide-react";
 import { Drawer } from "@/components/Drawer";
 import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { AnimatedNumber } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
-import { cn } from "@/components/ui";
+import { buttonClass, cn } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
   projectedSubjectGrade,
@@ -77,6 +77,10 @@ export function GradeCalculatorDrawer({
       ...current,
       [examId]: Math.min(10, Math.max(0, Math.round(value * 100) / 100))
     }));
+  }
+
+  function resetSimulation() {
+    setSimulations(initialSimulations(exams));
   }
 
   async function handleToggleBursa(subject: SubjectRow) {
@@ -162,7 +166,10 @@ export function GradeCalculatorDrawer({
         <section className="rounded-lg border border-border bg-bg p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="eyebrow">{copy.calculator.projectedAvg}</p>
+              <p className="eyebrow inline-flex items-center gap-1.5">
+                <Lock size={11} aria-hidden="true" />
+                {copy.calculator.projectedAvg}
+              </p>
               <p className="mt-2 font-mono text-4xl font-semibold leading-none tracking-[-0.05em] tabular-nums text-text">
                 {projectedAverage === null ? (
                   "—"
@@ -171,12 +178,24 @@ export function GradeCalculatorDrawer({
                 )}
               </p>
             </div>
-            <span className="tag tone-accent">{copy.calculator.creditWeighted}</span>
+            <div className="flex flex-col items-end gap-2">
+              <span className="tag tone-accent">{copy.calculator.creditWeighted}</span>
+              <button
+                type="button"
+                className={buttonClass("ghost", "sm")}
+                onClick={resetSimulation}
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                {copy.calculator.resetSimulation}
+              </button>
+            </div>
           </div>
           <p className="mt-3 text-xs leading-5 text-text-muted">
+            {copy.calculator.simulationOnlyNote}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-text-muted">
             {projectedRows.length} of {rows.length} subjects have a projected grade. ECTS credits weight the average;
-            subjects without ECTS use 1 credit. Subjects without exams are excluded, and subjects below 100% weight
-            allocation are projected from the weights entered.
+            subjects without ECTS use 1 credit.
           </p>
         </section>
 
@@ -187,8 +206,12 @@ export function GradeCalculatorDrawer({
         ) : (
           <div className="space-y-3">
             {rows.map((row) => {
+              const recorded = row.exams.filter((exam) => exam.obtained_grade !== null);
               const ungraded = row.exams.filter((exam) => exam.obtained_grade === null);
               const busy = busySubjectId === row.subject.id;
+              const bankedPct = Math.min(100, Math.max(0, (row.summary.bankedPoints / 10) * 100));
+              const simulatedPoints = Math.max(0, (row.projected ?? row.summary.bankedPoints) - row.summary.bankedPoints);
+              const simulatedPct = Math.min(100 - bankedPct, Math.max(0, (simulatedPoints / 10) * 100));
               return (
                 <section key={row.subject.id} className="rounded-lg border border-border bg-surface p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -201,7 +224,7 @@ export function GradeCalculatorDrawer({
                         />
                         <h3 className="text-sm font-semibold leading-5 text-text">{row.subject.name}</h3>
                       </div>
-                      <p className="mt-1 font-mono text-[10px] leading-5 text-text-muted">
+                      <p className="mt-1 font-mono text-[11px] leading-5 text-text-muted">
                         {row.subject.ects_credits !== null
                           ? `${row.subject.ects_credits} ECTS`
                           : "ECTS unset / 1 credit fallback"}
@@ -216,7 +239,38 @@ export function GradeCalculatorDrawer({
                     </p>
                   </div>
 
-                  <p className="mt-2 font-mono text-[10px] leading-5 text-text-muted">
+                  {row.projected !== null ? (
+                    <div className="mt-3">
+                      <div className="flex h-2 w-full overflow-hidden rounded-full bg-bg">
+                        {bankedPct > 0 ? (
+                          <div
+                            className="h-full bg-status-safe"
+                            style={{ width: `${bankedPct}%` }}
+                            title={`${copy.calculator.bankedLabel}: ${row.summary.bankedPoints.toFixed(2)}`}
+                          />
+                        ) : null}
+                        {simulatedPct > 0 ? (
+                          <div
+                            className="h-full border-l border-bg bg-accent/65"
+                            style={{ width: `${simulatedPct}%` }}
+                            title={`${copy.calculator.projectedLabel}: +${simulatedPoints.toFixed(2)}`}
+                          />
+                        ) : null}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-text-muted">
+                        <span>
+                          {copy.calculator.bankedLabel} {row.summary.bankedPoints.toFixed(2)}
+                        </span>
+                        {simulatedPoints > 0 ? (
+                          <span className="text-accent-ink">
+                            + {copy.calculator.projectedLabel} {simulatedPoints.toFixed(2)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <p className="mt-2 font-mono text-[11px] leading-5 text-text-muted">
                     {row.summary.passPrimary}
                     {row.summary.passDetail ? ` · ${row.summary.passDetail}` : ""}
                     {row.summary.totalWeight !== 100 ? ` · ${row.summary.totalWeight}% allocated` : ""}
@@ -269,20 +323,39 @@ export function GradeCalculatorDrawer({
                     </label>
                   </div>
 
+                  {recorded.length > 0 ? (
+                    <div className="mt-3 space-y-1.5">
+                      {recorded.map((exam) => (
+                        <div
+                          key={exam.id}
+                          className="flex items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="tag tone-safe py-0 text-[10px]">{copy.calculator.recordedTag}</span>
+                            <span className="font-mono text-[11px] text-text-secondary">{fmtTag(exam)}</span>
+                          </div>
+                          <span className="font-mono text-sm font-semibold tabular-nums text-text">
+                            {Number(exam.obtained_grade).toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
                   {row.exams.length === 0 ? (
-                    <p className="mt-3 rounded-md border border-dashed border-border px-3 py-2 font-mono text-[10px] leading-4 text-text-muted">
+                    <p className="mt-3 rounded-md border border-dashed border-border px-3 py-2 font-mono text-[11px] leading-4 text-text-muted">
                       {copy.calculator.noExams}
                     </p>
                   ) : ungraded.length === 0 ? (
-                    <p className="mt-3 font-mono text-[10px] leading-5 text-text-muted">{copy.calculator.allGraded}</p>
+                    <p className="mt-3 font-mono text-[11px] leading-5 text-status-safe-ink">{copy.calculator.allGraded}</p>
                   ) : (
-                    <div className="mt-3 space-y-3">
+                    <div className="mt-3 space-y-2.5">
                       {ungraded.map((exam) => {
                         const value = simulations[exam.id] ?? 5;
                         if (exam.weight === null) {
                           return (
-                            <div key={exam.id} className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[10px] leading-5 text-text-muted">
+                            <div key={exam.id} className="flex items-center justify-between gap-2 rounded-md border border-dashed border-border px-3 py-2">
+                              <span className="font-mono text-[11px] leading-5 text-text-muted">
                                 {fmtTag(exam)}
                               </span>
                               <span className="tag tone-warn">weight missing</span>
@@ -290,16 +363,19 @@ export function GradeCalculatorDrawer({
                           );
                         }
                         return (
-                          <div key={exam.id}>
+                          <div key={exam.id} className="rounded-md border border-dashed border-accent/45 bg-bg/60 p-3">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[10px] leading-5 text-text-muted">
-                                {fmtTag(exam)}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="tag tone-accent py-0 text-[10px]">{copy.calculator.simulatedTag}</span>
+                                <span className="font-mono text-[11px] leading-5 text-text-secondary">
+                                  {fmtTag(exam)}
+                                </span>
+                              </div>
                               <span className="font-mono text-xs font-semibold tabular-nums text-accent-ink">
                                 {value.toFixed(2)}
                               </span>
                             </div>
-                            <div className="mt-1 flex items-center gap-2">
+                            <div className="mt-2 flex items-center gap-2">
                               <input
                                 type="range"
                                 min={0}

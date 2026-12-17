@@ -17,12 +17,16 @@ import {
   History,
   LogOut,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
   Settings,
   WifiOff,
   type LucideIcon
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
+import { CommandPalette } from "@/components/CommandPalette";
 import { Drawer } from "@/components/Drawer";
 import { useGroup } from "@/components/GroupProvider";
 import { GroupSwitcherModal } from "@/components/GroupSwitcherModal";
@@ -42,20 +46,49 @@ type NavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
+  section: "workspace" | "knowledge" | "preferences";
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { index: "01", label: "today", href: "/", icon: CalendarDays },
-  { index: "02", label: "week", href: "/week", icon: CalendarRange },
-  { index: "03", label: "attendance", href: "/attendance", icon: BarChart3 },
-  { index: "04", label: "exams", href: "/exams", icon: GraduationCap },
-  { index: "05", label: "rooms", href: "/rooms", icon: Building2 },
-  { index: "06", label: "subjects", href: "/subjects", icon: BookOpen },
-  { index: "07", label: "history", href: "/history", icon: History },
-  { index: "08", label: "settings", href: "/settings", icon: Settings }
+  { index: "01", label: "today", href: "/", icon: CalendarDays, section: "workspace" },
+  { index: "02", label: "week", href: "/week", icon: CalendarRange, section: "workspace" },
+  { index: "03", label: "attendance", href: "/attendance", icon: BarChart3, section: "workspace" },
+  { index: "04", label: "exams", href: "/exams", icon: GraduationCap, section: "workspace" },
+  { index: "05", label: "rooms", href: "/rooms", icon: Building2, section: "knowledge" },
+  { index: "06", label: "subjects", href: "/subjects", icon: BookOpen, section: "knowledge" },
+  { index: "07", label: "history", href: "/history", icon: History, section: "knowledge" },
+  { index: "08", label: "settings", href: "/settings", icon: Settings, section: "preferences" }
 ];
 
-const MORE_ITEMS: NavItem[] = [
+const SIDEBAR_STORAGE_KEY = "apocrypha-sidebar-collapsed";
+
+function routeMaxWidthClass(pathname: string): string {
+  if (pathname === "/week" || pathname.startsWith("/week/")) {
+    return "max-w-[1680px]";
+  }
+  if (
+    pathname === "/attendance" ||
+    pathname.startsWith("/attendance/") ||
+    pathname === "/exams" ||
+    pathname.startsWith("/exams/") ||
+    pathname === "/rooms" ||
+    pathname.startsWith("/rooms/")
+  ) {
+    return "max-w-[1440px]";
+  }
+  if (pathname === "/history" || pathname.startsWith("/history/")) {
+    return "max-w-[1120px]";
+  }
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) {
+    return "max-w-[980px]";
+  }
+  if (pathname === "/log" || pathname.startsWith("/log/")) {
+    return "max-w-[960px]";
+  }
+  return "max-w-[1320px]";
+}
+
+const MORE_ITEMS: Omit<NavItem, "section">[] = [
   { index: "05", label: "rooms", href: "/rooms", icon: Building2 },
   { index: "06", label: "subjects", href: "/subjects", icon: BookOpen },
   { index: "07", label: "history", href: "/history", icon: History },
@@ -63,7 +96,7 @@ const MORE_ITEMS: NavItem[] = [
   { index: "log", label: "quick log", href: "/log", icon: NotebookPen }
 ];
 
-const MOBILE_TABS: NavItem[] = [
+const MOBILE_TABS: Omit<NavItem, "section">[] = [
   { index: "01", label: "Today", href: "/", icon: CalendarDays },
   { index: "02", label: "Week", href: "/week", icon: CalendarRange },
   { index: "03", label: "Attendance", href: "/attendance", icon: BarChart3 },
@@ -90,8 +123,41 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { profile, email, activeGroup, loading: groupLoading, isAdmin } = useGroup();
   const [moreOpen, setMoreOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    try {
+      setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((current) => !current);
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   const sidebarNavRef = useRef<HTMLElement>(null);
   const sidebarDotRef = useRef<HTMLSpanElement>(null);
@@ -152,7 +218,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       });
       sidebarReadyRef.current = true;
     },
-    { dependencies: [pathname, reducedMotion] }
+    { dependencies: [pathname, sidebarCollapsed, reducedMotion] }
   );
 
   useGSAP(
@@ -202,13 +268,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
       gsap.fromTo(
         routeRef.current,
-        { opacity: 0, y: 8 },
+        { opacity: 0 },
         {
           opacity: 1,
-          y: 0,
-          duration: MOTION.duration.ui,
+          duration: 0.14,
           ease: MOTION.ease.ui,
-          clearProps: "transform,opacity"
+          clearProps: "opacity"
         }
       );
     },
@@ -253,6 +318,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const moreActive = isMoreActive(pathname);
   const needsOnboarding = !groupLoading && !activeGroup && !isAdmin;
+  const navGroups: Array<{ key: NavItem["section"]; label: string; items: NavItem[] }> = [
+    { key: "workspace", label: copy.nav.workspaceGroup, items: NAV_ITEMS.filter((item) => item.section === "workspace") },
+    { key: "knowledge", label: copy.nav.knowledgeGroup, items: NAV_ITEMS.filter((item) => item.section === "knowledge") },
+    { key: "preferences", label: copy.nav.preferencesGroup, items: NAV_ITEMS.filter((item) => item.section === "preferences") }
+  ];
 
   return (
     <div className="min-h-dvh bg-bg text-text">
@@ -260,91 +330,184 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[244px] flex-col border-r border-border bg-surface lg:flex">
-        <div className="px-4 pb-4 pt-5">
-          <Link href="/" className="flex items-center gap-3 px-1" aria-label="apocrypha ase home">
-            <BrandMark size={34} className="shrink-0" />
-            <BrandWordmark primary="apocrypha" size="md" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setSwitcherOpen(true)}
-            className="mt-3.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-2 text-left transition-colors hover:border-text-muted hover:bg-surface-hover"
-            aria-label={`Switch group. Current: ${fullGroupLabel}`}
-            aria-haspopup="dialog"
-          >
-            <span className="min-w-0 font-mono text-[11px] font-medium leading-4 text-text-secondary">
-              {activeGroup ? fullGroupLabel : copy.nav.chooseGroup}
-            </span>
-            <ChevronDown size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
-          </button>
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border bg-surface transition-[width] duration-150 lg:flex",
+          sidebarCollapsed ? "w-[74px]" : "w-[232px]"
+        )}
+      >
+        <div className={cn("pb-3.5 pt-4", sidebarCollapsed ? "px-3" : "px-4")}>
+          <div className={cn("flex items-center", sidebarCollapsed ? "flex-col gap-2.5" : "justify-between gap-2")}>
+            <Link
+              href="/"
+              className={cn("flex items-center gap-2.5", sidebarCollapsed ? "justify-center" : "min-w-0 px-0.5")}
+              aria-label="apocrypha ase home"
+            >
+              <BrandMark size={30} className="shrink-0" />
+              {!sidebarCollapsed ? <BrandWordmark primary="apocrypha" size="md" /> : null}
+            </Link>
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+              aria-label={sidebarCollapsed ? copy.nav.expandSidebar : copy.nav.collapseSidebar}
+              title={sidebarCollapsed ? copy.nav.expandSidebar : copy.nav.collapseSidebar}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={15} aria-hidden="true" /> : <PanelLeftClose size={15} aria-hidden="true" />}
+            </button>
+          </div>
+
+          {!sidebarCollapsed ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen(true)}
+                className="mt-3.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-2 text-left transition-colors hover:border-text-muted hover:bg-surface-hover"
+                aria-label={`Switch group. Current: ${fullGroupLabel}`}
+                aria-haspopup="dialog"
+              >
+                <span className="min-w-0 truncate font-mono text-[11px] font-medium leading-4 text-text-secondary">
+                  {activeGroup ? fullGroupLabel : copy.nav.chooseGroup}
+                </span>
+                <ChevronDown size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="mt-2 flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg/70 px-2.5 py-1.5 text-left text-xs text-text-muted transition-colors hover:border-text-muted hover:bg-surface-hover hover:text-text"
+                aria-label={copy.nav.quickSearch}
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <Search size={13} aria-hidden="true" />
+                  <span className="truncate">{copy.nav.quickSearch}</span>
+                </span>
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] leading-none text-text-muted">
+                  Ctrl K
+                </kbd>
+              </button>
+            </>
+          ) : (
+            <div className="mt-3 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-bg text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                aria-label={copy.nav.quickSearch}
+                title={`${copy.nav.quickSearch} (Ctrl+K)`}
+              >
+                <Search size={15} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
-        <div className="hairline mx-4" />
-        <nav ref={sidebarNavRef} className="relative mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main navigation">
+        <div className={cn("hairline", sidebarCollapsed ? "mx-3" : "mx-4")} />
+        <nav
+          ref={sidebarNavRef}
+          className={cn("relative mt-3 flex-1 overflow-y-auto pb-4", sidebarCollapsed ? "space-y-1 px-2.5" : "space-y-4 px-3")}
+          aria-label="Main navigation"
+        >
           <span
             ref={sidebarDotRef}
             className="pointer-events-none invisible absolute left-0 top-0 z-10 h-1.5 w-1.5 rounded-full bg-accent"
             aria-hidden="true"
           />
-          {NAV_ITEMS.map((item) => {
-            const active = isRouteActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-md border px-3 text-sm transition-colors",
-                  active
-                    ? "border-border bg-surface-hover font-semibold text-text"
-                    : "border-transparent text-text-muted hover:bg-surface-hover hover:text-text"
-                )}
-              >
-                <span className="w-5 font-mono text-[10px] tabular-nums text-text-muted">{item.index}</span>
-                <span>{navLabelMap[item.href] ?? item.label}</span>
-                <span
-                  data-nav-slot-active={active ? "true" : "false"}
-                  className="ml-auto h-1.5 w-1.5 shrink-0"
-                  aria-hidden="true"
-                />
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="border-t border-border px-4 py-4">
-          <div className="flex items-center gap-2.5">
-            <UserAvatar name={displayName} avatarPath={profile?.avatar_path} size={34} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-text">{displayName || " "}</p>
-              {showEmail && email ? (
-                <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">{email}</p>
+          {navGroups.map((group) => (
+            <div key={group.key} className="space-y-0.5">
+              {!sidebarCollapsed ? (
+                <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted/80">
+                  {group.label}
+                </p>
               ) : null}
+              {group.items.map((item) => {
+                const active = isRouteActive(pathname, item.href);
+                const Icon = item.icon;
+                const label = navLabelMap[item.href] ?? item.label;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    title={sidebarCollapsed ? `${item.index} ${label}` : undefined}
+                    aria-label={sidebarCollapsed ? label : undefined}
+                    className={cn(
+                      "flex min-h-10 items-center rounded-md border text-sm transition-colors",
+                      sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3",
+                      active
+                        ? "border-border bg-surface-hover font-semibold text-text"
+                        : "border-transparent text-text-muted hover:bg-surface-hover hover:text-text"
+                    )}
+                  >
+                    {sidebarCollapsed ? (
+                      <Icon size={17} strokeWidth={active ? 2.1 : 1.7} aria-hidden="true" />
+                    ) : (
+                      <>
+                        <span className="w-5 font-mono text-[11px] tabular-nums text-text-muted">{item.index}</span>
+                        <span className="truncate">{label}</span>
+                        <span
+                          data-nav-slot-active={active ? "true" : "false"}
+                          className="ml-auto h-1.5 w-1.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
-            {email ? (
+          ))}
+        </nav>
+        <div className={cn("border-t border-border py-3.5", sidebarCollapsed ? "flex flex-col items-center gap-2 px-2.5" : "px-4")}>
+          {sidebarCollapsed ? (
+            <>
+              <UserAvatar name={displayName} avatarPath={profile?.avatar_path} size={32} />
               <button
                 type="button"
-                onClick={() => setShowEmail((current) => !current)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-                aria-label={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
-                title={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+                className="flex h-9 w-9 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                onClick={() => void signOut()}
+                disabled={signingOut}
+                aria-label={copy.nav.signOut}
+                title={copy.nav.signOut}
               >
-                {showEmail ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                {signingOut ? <Spinner size={14} /> : <LogOut size={15} aria-hidden="true" />}
               </button>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className={buttonClass("ghost", "sm", "mt-3 w-full justify-start")}
-            onClick={() => void signOut()}
-            disabled={signingOut}
-          >
-            {signingOut ? <Spinner size={14} /> : <LogOut size={14} aria-hidden="true" />}
-            {copy.nav.signOut}
-          </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2.5">
+                <UserAvatar name={displayName} avatarPath={profile?.avatar_path} size={34} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-text">{displayName || " "}</p>
+                  {showEmail && email ? (
+                    <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">{email}</p>
+                  ) : null}
+                </div>
+                {email ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowEmail((current) => !current)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                    aria-label={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+                    title={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
+                  >
+                    {showEmail ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                  </button>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className={buttonClass("ghost", "sm", "mt-2.5 w-full justify-start")}
+                onClick={() => void signOut()}
+                disabled={signingOut}
+              >
+                {signingOut ? <Spinner size={14} /> : <LogOut size={14} aria-hidden="true" />}
+                {copy.nav.signOut}
+              </button>
+            </>
+          )}
         </div>
       </aside>
 
-      <div className="lg:pl-[244px]">
+      <div className={cn("transition-[padding-left] duration-150", sidebarCollapsed ? "lg:pl-[74px]" : "lg:pl-[232px]")}>
         <header
           className="sticky top-0 z-40 border-b border-border bg-bg px-4 sm:px-6 lg:hidden"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -354,7 +517,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <BrandMark size={27} knockout="var(--bg)" className="shrink-0" />
               <BrandWordmark primary="apocrypha" size="sm" />
             </Link>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setSwitcherOpen(true)}
@@ -364,6 +527,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <span>{activeGroup ? compactGroupLabel : "Group"}</span>
                 <ChevronDown size={13} className="text-text-muted" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="btn btn-ghost btn-icon"
+                aria-label={copy.nav.quickSearch}
+              >
+                <Search size={17} aria-hidden="true" />
               </button>
               <Link href="/log" className="btn btn-ghost btn-icon" aria-label="Open quick log">
                 <NotebookPen size={18} aria-hidden="true" />
@@ -383,7 +554,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        <main id="main" className="mx-auto w-full max-w-[1360px] px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-9 xl:px-10">
+        <main
+          id="main"
+          className={cn(
+            "mx-auto w-full px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10",
+            routeMaxWidthClass(pathname)
+          )}
+        >
           {groupLoading ? (
             <PageLoader />
           ) : needsOnboarding ? (
@@ -524,6 +701,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Drawer>
 
       <GroupSwitcherModal open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onOpenGroupSwitcher={() => setSwitcherOpen(true)}
+      />
     </div>
   );
 }

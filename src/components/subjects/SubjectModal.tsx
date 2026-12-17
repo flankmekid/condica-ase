@@ -12,7 +12,7 @@ import {
   type RoomInlineValue
 } from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, cn, FormError, Spinner } from "@/components/ui";
+import { buttonClass, cn, FormError, ScopeBanner, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { SUBJECT_COLOR_PRESETS } from "@/lib/labels";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -162,6 +162,15 @@ export function SubjectModal({
       }
     >
       <form id="subject-form" onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        <ScopeBanner
+          scope={isPersonal || !canEditGroup ? "personal" : "group"}
+          label={isPersonal || !canEditGroup ? "Personal subject" : "Shared group subject"}
+          detail={
+            isPersonal || !canEditGroup
+              ? "Only visible to you (great for electives or Sport)."
+              : "Shared with everyone in the active group."
+          }
+        />
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_130px]">
           <div>
             <label htmlFor="subject-name" className="label">
@@ -197,14 +206,14 @@ export function SubjectModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="subject-professor" className="label">
-              professor
+              professor (optional)
             </label>
             <input
               id="subject-professor"
               className="input"
               value={professorName}
               onChange={(event) => setProfessorName(event.target.value)}
-              placeholder="Prof. Dr. …"
+              placeholder="ex. popescu ion"
               maxLength={120}
               disabled={saving}
             />

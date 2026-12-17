@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LoaderCircle, type LucideIcon } from "lucide-react";
+import { LoaderCircle, Lock, Radio, Users, type LucideIcon } from "lucide-react";
 import { HeaderReveal } from "@/components/HeaderReveal";
 
 export function cn(...values: Array<string | false | null | undefined>): string {
@@ -146,5 +146,35 @@ export function MetaSlash() {
     <span className="slash" aria-hidden="true">
       /
     </span>
+  );
+}
+
+export function ScopeBanner({
+  scope,
+  label,
+  detail,
+  className
+}: {
+  scope: "personal" | "group" | "series";
+  label: string;
+  detail: string;
+  className?: string;
+}) {
+  const Icon = scope === "personal" ? Lock : scope === "series" ? Radio : Users;
+  const tone =
+    scope === "personal"
+      ? "border-accent/40 bg-accent-soft text-accent-ink"
+      : scope === "series"
+        ? "border-status-warn/40 bg-status-warn/10 text-status-warn-ink"
+        : "border-border bg-bg text-text-secondary";
+  return (
+    <div className={cn("flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-xs leading-5", tone, className)}>
+      <Icon size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0">
+        <span className="font-semibold">{label}</span>
+        <span className="mx-1.5 opacity-60">·</span>
+        <span className="text-text-secondary">{detail}</span>
+      </div>
+    </div>
   );
 }

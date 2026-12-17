@@ -8,6 +8,7 @@ import {
   Calculator,
   CalendarClock,
   GraduationCap,
+  Lock,
   MapPin,
   MoreHorizontal,
   Pencil,
@@ -39,6 +40,7 @@ import { getErrorMessage } from "@/lib/errors";
 import {
   formatExamTag,
   formatGrade,
+  subjectCreditWeight,
   summarizeBursaTarget,
   summarizeSubjectGrades,
   type GradeTone,
@@ -290,6 +292,7 @@ export default function ExamsPage() {
   const [error, setError] = useState<string | null>(null);
   const [modalState, setModalState] = useState<ExamModalState | null>(null);
   const [gradeTarget, setGradeTarget] = useState<ExamEntry | null>(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ExamEntry | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -350,8 +353,9 @@ export default function ExamsPage() {
     return entries.sort((left, right) => left.timestamp - right.timestamp);
   }, [context, today]);
 
-  const upcomingExams = useMemo(() => exams.filter((exam) => exam.date >= today), [exams, today]);
-  const pastExams = useMemo(() => exams.filter((exam) => exam.date < today).reverse(), [exams, today]);
+  const timestamp = now?.getTime() ?? 0;
+  const upcomingExams = useMemo(() => exams.filter((exam) => exam.timestamp >= timestamp), [exams, timestamp]);
+  const pastExams = useMemo(() => exams.filter((exam) => exam.timestamp < timestamp).reverse(), [exams, timestamp]);
   const summariesBySubject = useMemo(() => {
     const map = new Map<string, SubjectGradeSummary>();
     if (!context) {
@@ -365,6 +369,48 @@ export default function ExamsPage() {
     }
     return map;
   }, [context]);
+
+  const standing = useMemo(() => {
+    if (!context) {
+      return { recordedAvg: null as number | null, finalizedCount: 0, totalSubjectsWithExams: 0, atRiskCount: 0, bursaActive: 0, bursaSecured: 0 };
+    }
+    let weightedSum = 0;
+    let totalCredits = 0;
+    let finalizedCount = 0;
+    let totalSubjectsWithExams = 0;
+    let atRiskCount = 0;
+    let bursaActive = 0;
+    let bursaSecured = 0;
+    for (const subject of context.subjects) {
+      const summary = summariesBySubject.get(subject.id);
+      if (!summary || !summary.hasExams) continue;
+      totalSubjectsWithExams += 1;
+      if (summary.passTone === "danger") {
+        atRiskCount += 1;
+      }
+      if (summary.finalized && summary.totalWeight > 0) {
+        finalizedCount += 1;
+        const w = subjectCreditWeight(subject);
+        weightedSum += summary.bankedPoints * w;
+        totalCredits += w;
+      }
+      if (subject.bursa_enabled) {
+        bursaActive += 1;
+        const bursa = summarizeBursaTarget(summary, Number(subject.bursa_target));
+        if (bursa.secured) {
+          bursaSecured += 1;
+        }
+      }
+    }
+    return {
+      recordedAvg: totalCredits > 0 ? weightedSum / totalCredits : null,
+      finalizedCount,
+      totalSubjectsWithExams,
+      atRiskCount,
+      bursaActive,
+      bursaSecured
+    };
+  }, [context, summariesBySubject]);
 
   function openAdd() {
     if (!context || context.subjects.length === 0) {
@@ -508,23 +554,38 @@ export default function ExamsPage() {
     const hasBodyDetails = hasRoomDetails || Boolean(entry.exam.notes);
     const canModifyExam = canEdit || entry.subject.is_personal;
 
+    const isUrgent = !isPast && entry.days <= 2;
+    const isSoon = !isPast && entry.days > 2 && entry.days <= 7;
+
     return (
       <article
         key={entry.exam.id}
         data-batch-item
-        className={cn("exam-card p-4 sm:p-5", isPast ? "opacity-70" : "")}
+        className={cn(
+          isUrgent ? "exam-card" : "panel",
+          "p-4 sm:p-5",
+          isPast ? "opacity-75" : ""
+        )}
+        style={
+          isUrgent
+            ? undefined
+            : {
+                borderLeftColor: isSoon ? "var(--status-warn)" : entry.subject.color,
+                borderLeftWidth: 3
+              }
+        }
       >
         <div className="flex gap-3.5 sm:gap-5">
           <div className="w-[54px] shrink-0 text-right font-mono tabular-nums sm:w-[64px]">
             {isPast ? (
-              <>
-                <p className="text-2xl font-semibold leading-none tracking-[-0.05em] text-text-muted">
-                  {String(Math.abs(entry.days)).padStart(2, "0")}
+                <>
+                  <p className="text-lg font-semibold leading-none text-text-muted">
+                    {entry.days === 0 ? entry.time : String(Math.abs(entry.days)).padStart(2, "0")}
                 </p>
                 <p className="mt-2 text-[10px] leading-none text-text-muted">
-                  {Math.abs(entry.days) === 1 ? copy.exams.dayAgo : copy.exams.daysAgo}
+                    {entry.days === 0 ? copy.exams.today : Math.abs(entry.days) === 1 ? copy.exams.dayAgo : copy.exams.daysAgo}
                 </p>
-              </>
+                </>
             ) : (
               <>
                 <p className={cn("text-3xl font-semibold leading-none tracking-[-0.06em] sm:text-4xl", toneClass)}>
@@ -558,10 +619,22 @@ export default function ExamsPage() {
                   <MetaSlash />
                   <span>{entry.time}</span>
                   <MetaSlash />
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin size={11} aria-hidden="true" />
-                    {room?.code || copy.exams.roomTbd}
-                  </span>
+                  {room ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRoomId(room.id)}
+                      className="inline-flex items-center gap-1 rounded px-1 font-mono font-semibold text-accent-ink hover:bg-surface-hover"
+                      aria-haspopup="dialog"
+                    >
+                      <MapPin size={11} aria-hidden="true" />
+                      {room.code}
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin size={11} aria-hidden="true" />
+                      {copy.exams.roomTbd}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5">
                   {gradeLineParts.map((part, index) => (
@@ -723,6 +796,51 @@ export default function ExamsPage() {
 
       {!online ? <p className="hint mb-4">Offline. Exam edits are locked until the connection returns.</p> : null}
 
+      {exams.length > 0 ? (
+        <section className="panel mb-6 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="eyebrow inline-flex items-center gap-1.5">
+                <Lock size={11} aria-hidden="true" />
+                {copy.exams.standingEyebrow}
+              </p>
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                <div>
+                  <span className="font-mono text-3xl font-semibold tabular-nums text-text">
+                    {standing.recordedAvg !== null ? standing.recordedAvg.toFixed(2) : "—"}
+                  </span>
+                  <span className="ml-2 font-mono text-xs text-text-muted">{copy.exams.recordedAvg}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="tag tone-muted">
+                    {copy.exams.subjectsGraded(standing.finalizedCount, standing.totalSubjectsWithExams)}
+                  </span>
+                  {standing.bursaActive > 0 ? (
+                    <span className="tag tone-accent">
+                      {copy.exams.bursaStatus(standing.bursaSecured, standing.bursaActive)}
+                    </span>
+                  ) : null}
+                  {standing.atRiskCount > 0 ? (
+                    <span className="tag tone-danger">
+                      {copy.exams.atRiskCount(standing.atRiskCount)}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <p className="mt-2 font-mono text-[11px] text-text-muted">{copy.exams.privateStandingNote}</p>
+            </div>
+            <button
+              type="button"
+              className={buttonClass("secondary", "sm")}
+              onClick={() => setCalculatorOpen(true)}
+            >
+              <Calculator size={15} aria-hidden="true" />
+              {copy.exams.openSimulator}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {context.subjects.length === 0 ? (
         <EmptyState
           icon={GraduationCap}
@@ -849,6 +967,25 @@ export default function ExamsPage() {
         confirmLabel="Remove exam"
         busy={removing}
       />
+
+      {(() => {
+        const selectedRoom = selectedRoomId ? context.rooms.find((room) => room.id === selectedRoomId) ?? null : null;
+        return selectedRoom ? (
+          <Modal
+            open
+            onClose={() => setSelectedRoomId(null)}
+            title={`${copy.rooms.roomOne} ${selectedRoom.code}`}
+            size="sm"
+          >
+            <div className="space-y-2 text-sm text-text-secondary">
+              <p>{selectedRoom.building || copy.rooms.buildingUnset}</p>
+              <p>{selectedRoom.floor ? `${copy.rooms.floor} ${selectedRoom.floor}` : copy.rooms.floorUnset}</p>
+              {selectedRoom.address ? <p>{selectedRoom.address}</p> : null}
+              {selectedRoom.notes ? <p>{selectedRoom.notes}</p> : null}
+            </div>
+          </Modal>
+        ) : null;
+      })()}
     </>
   );
 }

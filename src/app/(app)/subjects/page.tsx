@@ -6,13 +6,16 @@ import {
   AlertTriangle,
   BookOpen,
   ExternalLink,
+  History,
   Layers,
   Link2,
+  Lock,
   MapPin,
   Pencil,
   Plus,
   Radio,
-  Trash2
+  Trash2,
+  Users
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
@@ -344,9 +347,15 @@ export default function SubjectsPage() {
                       <h2 className="text-lg font-semibold leading-tight tracking-[-0.025em] text-text">{subject.name}</h2>
                       {subject.short_name ? <span className="tag tone-muted">{subject.short_name}</span> : null}
                       {subject.is_personal ? (
-                        <span className="tag tone-accent">{copy.subjects.personal}</span>
+                        <span className="tag tone-accent">
+                          <Lock size={10} aria-hidden="true" />
+                          {copy.subjects.personal}
+                        </span>
                       ) : (
-                        <span className="tag tone-muted">{copy.subjects.shared}</span>
+                        <span className="tag tone-muted">
+                          <Users size={10} aria-hidden="true" />
+                          {copy.subjects.shared}
+                        </span>
                       )}
                       {defaultRoom ? (
                         <span className="tag tone-muted">
@@ -383,34 +392,46 @@ export default function SubjectsPage() {
                       </p>
                     ) : null}
                   </div>
-                  {canEditSubject ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!subject.is_personal ? (
+                      <Link
+                        href={`/history?q=${encodeURIComponent(subject.name)}`}
                         className={buttonClass("ghost", "sm", "btn-icon")}
-                        onClick={() => setSubjectModal({ subject })}
-                        disabled={!canMutate}
-                        aria-label={`Edit subject ${subject.name}`}
+                        title={copy.week.viewHistory}
+                        aria-label={`${copy.week.viewHistory}: ${subject.name}`}
                       >
-                        <Pencil size={15} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className={buttonClass("ghost", "sm", "btn-icon")}
-                        onClick={() =>
-                          setDeleteTarget({
-                            kind: "subject",
-                            id: subject.id,
-                            name: subject.name
-                          })
-                        }
-                        disabled={!canMutate}
-                        aria-label={`Delete subject ${subject.name}`}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : null}
+                        <History size={15} aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                    {canEditSubject ? (
+                      <>
+                        <button
+                          type="button"
+                          className={buttonClass("ghost", "sm", "btn-icon")}
+                          onClick={() => setSubjectModal({ subject })}
+                          disabled={!canMutate}
+                          aria-label={`Edit subject ${subject.name}`}
+                        >
+                          <Pencil size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className={buttonClass("ghost", "sm", "btn-icon")}
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: "subject",
+                              id: subject.id,
+                              name: subject.name
+                            })
+                          }
+                          disabled={!canMutate}
+                          aria-label={`Delete subject ${subject.name}`}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
@@ -464,9 +485,11 @@ export default function SubjectsPage() {
                                 </span>
                               ) : null}
                             </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] leading-5 text-text-muted">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-5 text-text-muted">
                               <span>
-                                {component.required_count} {copy.subjects.required}
+                                {component.required_count === 0
+                                  ? copy.attendance.noMinimum
+                                  : `${component.required_count} ${copy.subjects.required}`}
                               </span>
                               <MetaSlash />
                               <span>

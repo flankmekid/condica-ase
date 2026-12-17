@@ -22,6 +22,9 @@ import type { AttendanceLogRow, SubjectComponentRow } from "@/types/db";
 
 export function AttendanceCard({
   component,
+  subjectName,
+  subjectColor,
+  subjectIsPersonal,
   summary,
   logs,
   expanded,
@@ -35,6 +38,9 @@ export function AttendanceCard({
   proofLoadingId
 }: {
   component: SubjectComponentRow;
+  subjectName?: string;
+  subjectColor?: string;
+  subjectIsPersonal?: boolean;
   summary: AttendanceSummary;
   logs: AttendanceLogRow[];
   expanded: boolean;
@@ -99,98 +105,99 @@ export function AttendanceCard({
   const blocked = !online || adjustingKey !== null;
   const showBonusReached =
     !bonusRemainingLabel && summary.bonusAchieved && summary.bonusThreshold !== null && summary.bonusThreshold > 0;
-  const hasBadges = summary.overdrive || Boolean(bonusRemainingLabel) || showBonusReached;
+  const statusTone = {
+    deficit: "tone-danger",
+    critical: "tone-warn",
+    on_track: "tone-track",
+    safe: "tone-safe",
+    optional: "tone-muted"
+  }[summary.status];
+
+  const guidanceLine =
+    summary.status === "safe"
+      ? copy.attendance.safeRemainingNote(summary.remaining)
+      : summary.needed > 0 && summary.slack === 0
+        ? copy.attendance.noSkipsNote(summary.remaining)
+        : summary.needed > 0 && summary.slack > 0
+          ? copy.attendance.attendRemaining(summary.needed, summary.remaining)
+          : null;
 
   return (
-    <article className="panel flex flex-col p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold leading-snug tracking-[-0.015em] text-text">{displayName}</h3>
-            {showKindBadge ? <span className="tag tone-muted">{localizedKind}</span> : null}
-          </div>
-          {component.bonus_note ? (
-            <p className="mt-1.5 text-xs leading-5 text-text-muted">{component.bonus_note}</p>
-          ) : null}
+    <article
+      className="panel flex flex-col p-4 sm:p-5"
+      style={subjectColor ? { borderLeftColor: subjectColor, borderLeftWidth: 3 } : undefined}
+    >
+      {subjectName ? (
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <h3 className="text-base font-semibold leading-snug text-text">{subjectName}</h3>
+          <span className="meta">· {displayName}</span>
+          {subjectIsPersonal ? <span className="tag tone-accent">{copy.subjects.personal}</span> : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <InfoTip tip={copy.arcadeTips.cardStreak} align="right">
-            <span
-              className={cn(
-                "tag tag-square tabular-nums",
-                summary.streak > 0 ? "streak-pill" : "tone-muted"
-              )}
-            >
-              {summary.streak}x
-            </span>
-          </InfoTip>
-          <InfoTip tip={copy.arcadeTips.cardRank} align="right">
-            <span className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}>
-              {formatRankDisplay(summary.rank)} / {statusLabel}
-            </span>
-          </InfoTip>
+      ) : (
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h3 className="text-base font-semibold leading-snug text-text">{displayName}</h3>
+          {showKindBadge ? <span className="meta">{localizedKind}</span> : null}
         </div>
+      )}
+      <div className="mt-2.5">
+        <span className={cn("tag text-xs font-medium", statusTone)}>{statusLabel}</span>
+        {guidanceLine ? (
+          <p className="mt-2 text-sm leading-5 text-text-secondary">{guidanceLine}</p>
+        ) : null}
       </div>
-
-      <div className="mt-5 flex items-end justify-between gap-4">
-        <div>
-          <p className="font-mono leading-none tabular-nums">
-            <span className="text-3xl font-semibold tracking-[-0.05em] text-text">{summary.attended}</span>
-            <span className="text-lg text-text-muted"> / {summary.requiredCount}</span>
-          </p>
-          <p className="mt-2 font-mono text-[10px] leading-4 text-text-muted">{copy.attendance.attendedRequired}</p>
-          <p className="mt-1 font-mono text-[10px] leading-4 text-text-muted">
-            {copy.attendance.ofCounted(summary.ratioPercent, summary.counted)}
-          </p>
-        </div>
-        <div className="text-right font-mono text-[10px] leading-5 text-text-muted">
-          <p>
-            {summary.remaining} {copy.attendance.remaining}
-          </p>
-          {summary.requiredCount > 0 ? (
-            <p>
-              {summary.slack} {copy.attendance.slack}
-            </p>
-          ) : (
-            <p>{copy.attendance.noMinimum}</p>
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 text-xs text-text-muted">
+        <span className="text-sm font-semibold tabular-nums text-text">
+          {copy.attendance.attendedCount(summary.attended)}
+          {summary.requiredCount > 0 && (
+            <span className="ml-1 font-normal text-text-muted">
+              / {copy.attendance.required(summary.requiredCount)}
+            </span>
           )}
-        </div>
+        </span>
+        <span>{copy.attendance.remaining(summary.remaining)}</span>
       </div>
-
-      <div
-        className={cn(
-          "mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover",
-          summary.overdrive ? "ring-1 ring-accent/25" : ""
-        )}
-        role="progressbar"
-        aria-label={`${displayName} attendance progress`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={summary.percent}
-        aria-valuetext={`${summary.attended} / ${summary.requiredCount}`}
-      >
+      {summary.requiredCount > 0 && (
         <div
-          className={cn(
-            "progress-fill h-full rounded-full",
-            summary.overdrive ? "progress-overdrive" : "progress-safe"
-          )}
-          style={{ width: `${summary.percent}%` }}
-        />
-      </div>
-
-      {hasBadges ? (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {summary.overdrive ? (
-            <InfoTip tip={copy.arcadeTips.overdrive} align="left">
-              <span className="tag tone-accent">{copy.attendance.overdrive}</span>
-            </InfoTip>
-          ) : null}
-          {bonusRemainingLabel ? <span className="tag tone-track">{bonusRemainingLabel}</span> : null}
-          {showBonusReached && summary.bonusThreshold !== null ? (
-            <span className="tag tone-safe">{copy.attendance.bonusReached(summary.bonusThreshold)}</span>
-          ) : null}
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+          role="progressbar"
+          aria-label={`${displayName} · ${copy.attendance.attendedRequired}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={summary.percent}
+          aria-valuetext={`${copy.attendance.attendedCount(summary.attended)} / ${copy.attendance.required(summary.requiredCount)}`}
+        >
+          <div className="progress-fill progress-safe h-full rounded-full" style={{ width: `${summary.percent}%` }} />
         </div>
-      ) : null}
+      )}
+      {component.bonus_note ? <p className="mt-2 text-xs text-text-muted">{component.bonus_note}</p> : null}
+      <div className="mt-4 flex flex-wrap items-center gap-1.5 empty:hidden">
+        {summary.counted > 0 && (
+          <>
+            <InfoTip tip={copy.arcadeTips.cardRank}>
+              <span className={cn("tag tag-wrap", RANK_PILL_CLASS[summary.rank])}>
+                {formatRankDisplay(summary.rank)}
+              </span>
+            </InfoTip>
+            <InfoTip tip={copy.arcadeTips.cardStreak}>
+              <span className={cn("tag tag-square tabular-nums", summary.streak > 0 ? "streak-pill" : "tone-muted")}>
+                {summary.streak}x
+              </span>
+            </InfoTip>
+          </>
+        )}
+        {summary.overdrive ? (
+          <InfoTip tip={copy.arcadeTips.overdrive} align="left">
+            <span className="tag tone-accent">{copy.attendance.overdrive}</span>
+          </InfoTip>
+        ) : null}
+        {bonusRemainingLabel ? <span className="tag tone-track">{bonusRemainingLabel}</span> : null}
+        {showBonusReached && summary.bonusThreshold !== null ? (
+          <span className="tag tone-safe">{copy.attendance.bonusReached(summary.bonusThreshold)}</span>
+        ) : null}
+        {summary.counted > 0 && (
+          <span className="ml-1 text-xs text-text-muted">{copy.attendance.ofCounted(summary.ratioPercent, summary.counted)}</span>
+        )}
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5">
         <button

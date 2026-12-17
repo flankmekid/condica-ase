@@ -2,15 +2,15 @@
 @tailwind components;
 
 :root {
-  --void: #050507;
-  --slate: #14141b;
-  --slate-raised: #1c1d26;
-  --hairline: #2a2b36;
-  --violet: #7f6ea6;
-  --violet-soft: rgba(127, 110, 166, 0.14);
-  --silver: #e2e3ea;
-  --muted: #a8aab8;
-  --chalk: #f7f7fa;
+  --void: #09090b;
+  --slate: #141419;
+  --slate-raised: #1d1d25;
+  --hairline: #2b2b35;
+  --violet: #8f7ec2;
+  --violet-soft: rgba(143, 126, 194, 0.14);
+  --silver: #cbc8d6;
+  --muted: #a4a1b0;
+  --chalk: #f1eff5;
 
   --bg: var(--void);
   --surface: var(--slate);
@@ -24,47 +24,47 @@
 
   --status-safe: #7fa890;
   --status-track: #7f9ab8;
-  --status-warn: #c9a86a;
-  --status-danger: #b86b7a;
+  --status-warn: #d7b47b;
+  --status-danger: #d48294;
 
-  --exam: #c46477;
-  --exam-border: rgba(196, 100, 119, 0.42);
-  --exam-soft: rgba(196, 100, 119, 0.09);
-  --exam-ink: #e59ba9;
+  --exam: #c96c80;
+  --exam-border: rgba(201, 108, 128, 0.42);
+  --exam-soft: rgba(201, 108, 128, 0.09);
+  --exam-ink: #eba1b0;
 
-  --accent-ink: #b6a8d6;
-  --status-safe-ink: #96bfa8;
-  --status-track-ink: #9ab6d1;
-  --status-warn-ink: #d7b97f;
-  --status-danger-ink: #d493a0;
-  --accent-strong: #65558f;
+  --accent-ink: #b9ace3;
+  --status-safe-ink: #99c4ac;
+  --status-track-ink: #9ebbd8;
+  --status-warn-ink: #e2c28b;
+  --status-danger-ink: #e69eae;
+  --accent-strong: #6c5b9e;
   --on-accent: #ffffff;
   --mark-body: #e2e3ea;
-  --mark-nib: #7f6ea6;
+  --mark-nib: #8f7ec2;
 }
 
 [data-theme="light"] {
-  --bg: #f7f7fa;
+  --bg: #f6f6f9;
   --surface: #ffffff;
-  --surface-hover: #ececf2;
-  --border: #d8d9e2;
-  --text: #050507;
-  --text-secondary: #2a2b36;
-  --text-muted: #505260;
-  --accent: #66558c;
-  --accent-soft: rgba(102, 85, 140, 0.12);
-  --accent-ink: #5d4d85;
+  --surface-hover: #ececf3;
+  --border: #d6d7e2;
+  --text: #101016;
+  --text-secondary: #2e2f3c;
+  --text-muted: #555768;
+  --accent: #675692;
+  --accent-soft: rgba(103, 86, 146, 0.11);
+  --accent-ink: #53427d;
   --exam: #a84257;
-  --exam-border: rgba(168, 66, 87, 0.35);
+  --exam-border: rgba(168, 66, 87, 0.34);
   --exam-soft: rgba(168, 66, 87, 0.07);
-  --exam-ink: #8f2d42;
-  --status-safe-ink: #2f6a50;
-  --status-track-ink: #355c80;
-  --status-warn-ink: #76571d;
-  --status-danger-ink: #8f3d50;
-  --accent-strong: #5a4b80;
-  --mark-body: #2a2b36;
-  --mark-nib: #66558c;
+  --exam-ink: #8c2a40;
+  --status-safe-ink: #256146;
+  --status-track-ink: #2b547a;
+  --status-warn-ink: #7a5415;
+  --status-danger-ink: #8f2d42;
+  --accent-strong: #5b4a87;
+  --mark-body: #2e2f3c;
+  --mark-nib: #675692;
 }
 
 * {
@@ -162,9 +162,9 @@ input[type="checkbox"] {
 
 .eyebrow {
   font-family: var(--font-mono), "JetBrains Mono", monospace;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
   color: var(--text-muted);
 }
 
@@ -173,9 +173,9 @@ input[type="checkbox"] {
   align-items: center;
   gap: 0.5rem;
   font-family: var(--font-mono), "JetBrains Mono", monospace;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
   color: var(--text);
   font-weight: 500;
 }
@@ -217,10 +217,10 @@ input[type="checkbox"] {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease,
+    opacity 110ms ease;
 }
 
 .btn:hover:not(:disabled) {
@@ -459,15 +459,53 @@ input[type="checkbox"] {
   background: transparent;
   color: var(--text-secondary);
   padding: 0.4rem 0.75rem;
-  font-family: var(--font-mono), "JetBrains Mono", monospace;
-  font-size: 0.6875rem;
-  line-height: 1.4;
+  font-family: var(--font-sans), "Plus Jakarta Sans", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 0.1875rem;
+}
+
+.segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  border-radius: 4px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
+}
+
+.segmented-item:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+}
+
+.segmented-item[aria-pressed="true"] {
+  background: var(--surface-hover);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .chip:hover:not(:disabled) {
@@ -541,11 +579,8 @@ input[type="checkbox"] {
 
 .rank-fc {
   border-color: var(--accent);
-  background: var(--accent);
-  color: #ffffff;
-  box-shadow:
-    0 0 18px color-mix(in srgb, var(--accent) 46%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, #ffffff 18%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .rank-s {
@@ -597,12 +632,8 @@ input[type="checkbox"] {
     90deg,
     var(--accent-strong),
     var(--accent),
-    var(--accent-ink),
-    var(--accent)
+    var(--accent-ink)
   );
-  background-size: 200% 100%;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
-  animation: overdrive-sheen 1.8s linear infinite;
 }
 
 .checkin-glow {
@@ -612,7 +643,7 @@ input[type="checkbox"] {
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(180deg, transparent, var(--accent-ink), #ffffff, var(--accent-ink), transparent);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 80%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
 .checkin-pop {
@@ -626,12 +657,10 @@ input[type="checkbox"] {
   font-weight: 700;
   line-height: 1;
   color: var(--accent-ink);
-  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 .day-fc-mark {
   background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
 .skip-link {

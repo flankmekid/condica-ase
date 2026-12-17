@@ -13,7 +13,7 @@ import {
   type RoomInlineValue
 } from "@/components/rooms/RoomInlineField";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, FormError, Spinner } from "@/components/ui";
+import { buttonClass, FormError, ScopeBanner, Spinner } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { COMPONENT_KIND_LABEL, SLOT_PARITY_LABEL, WEEKDAY_OPTIONS, componentDisplayName } from "@/lib/labels";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -242,6 +242,29 @@ export function SlotModal({
       }
     >
       <form id="slot-form" onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+        <ScopeBanner
+          scope={
+            selectedSubject?.is_personal
+              ? "personal"
+              : showSeriesBroadcast && broadcastToSeries
+                ? "series"
+                : "group"
+          }
+          label={
+            selectedSubject?.is_personal
+              ? "Personal timetable"
+              : showSeriesBroadcast && broadcastToSeries
+                ? `Series broadcast (${seriesName ?? "series"})`
+                : "Shared group timetable"
+          }
+          detail={
+            selectedSubject?.is_personal
+              ? "Only visible on your account."
+              : showSeriesBroadcast && broadcastToSeries
+                ? "Will sync across every group in the series."
+                : "This recurring slot affects everyone in the active group."
+          }
+        />
         <div>
           <label htmlFor="slot-component" className="label">
             subject / component

@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/components/LanguageProvider";
 import { PageHeader } from "@/components/ui";
+import { SettingsAcademicCalendar } from "@/components/settings/SettingsAcademicCalendar";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { SettingsInstall } from "@/components/settings/SettingsInstall";
 import { SettingsProfile } from "@/components/settings/SettingsProfile";
@@ -17,6 +18,7 @@ export default function SettingsPage() {
         <SettingsProfile />
         <SettingsGroup />
         <SettingsSemester />
+        <SettingsAcademicCalendar />
         <SettingsReminders />
         <SettingsInstall />
       </div>

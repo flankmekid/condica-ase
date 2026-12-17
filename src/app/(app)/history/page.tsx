@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, History as HistoryIcon, RotateCcw, UserRound } from "lucide-react";
+import { AlertTriangle, History as HistoryIcon, RotateCcw, Search, UserRound } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
 import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, EmptyState, PageHeader, PageLoader, Spinner } from "@/components/ui";
+import { buttonClass, cn, EmptyState, PageHeader, PageLoader, ScopeBanner, Spinner } from "@/components/ui";
+import { formatGroupFull } from "@/lib/groups";
 import { getErrorMessage } from "@/lib/errors";
 import {
   EXCEPTION_TYPE_LABEL,
@@ -200,8 +201,29 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [pendingRevert, setPendingRevert] = useState<ChangeLogRow | null>(null);
   const [reverting, setReverting] = useState(false);
+  const [entityFilter, setEntityFilter] = useState<ChangeEntityType | "all">("all");
+  const [query, setQuery] = useState("");
   const online = useOnline();
   const { notify } = useToast();
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get("q");
+      if (q) {
+        setQuery(q);
+      }
+      const entity = params.get("entity") as ChangeEntityType | null;
+      if (
+        entity &&
+        ["subjects", "subject_components", "schedule_slots", "schedule_exceptions", "resource_links"].includes(entity)
+      ) {
+        setEntityFilter(entity);
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+  }, []);
 
   const load = useCallback(async (quiet = false) => {
     if (!groupId) {
@@ -304,16 +326,26 @@ export default function HistoryPage() {
     }
   }
 
-  const renderedEntries = useMemo(
-    () =>
-      entries.map((entry) => ({
+  const renderedEntries = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return entries
+      .filter((entry) => entityFilter === "all" || entry.entity_type === entityFilter)
+      .map((entry) => ({
         entry,
         summary: summarizeChange(entry, copy, roomById),
         actor: entry.actor_id ? profiles[entry.actor_id] ?? copy.history.unknownMember : copy.history.system,
         canRestore: canRevert(entry)
-      })),
-    [entries, profiles, copy, roomById]
-  );
+      }))
+      .filter(({ entry, summary, actor }) => {
+        if (!needle) return true;
+        return (
+          summary.headline.toLowerCase().includes(needle) ||
+          actor.toLowerCase().includes(needle) ||
+          copy.history.entities[entry.entity_type].toLowerCase().includes(needle) ||
+          summary.changes.some((c) => c.toLowerCase().includes(needle))
+        );
+      });
+  }, [entries, profiles, copy, roomById, entityFilter, query]);
 
   if (loading) {
     return <PageLoader />;
@@ -348,8 +380,83 @@ export default function HistoryPage() {
 
       {!online ? <p className="hint mb-4">{copy.nav.offline}</p> : null}
 
+      {activeGroup ? (
+        <ScopeBanner
+          className="mb-4"
+          scope="group"
+          label={formatGroupFull(activeGroup)}
+          detail={copy.subjects.shared}
+        />
+      ) : null}
+
+      {entries.length > 0 ? (
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter history by type">
+            <button
+              type="button"
+              aria-pressed={entityFilter === "all"}
+              onClick={() => setEntityFilter("all")}
+              className={cn(
+                "min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                entityFilter === "all"
+                  ? "border-accent bg-accent-soft text-text"
+                  : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+              )}
+            >
+              {copy.history.filterAll}
+            </button>
+            {(["schedule_slots", "schedule_exceptions", "subjects", "subject_components", "resource_links"] as const).map(
+              (type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={entityFilter === type}
+                  onClick={() => setEntityFilter(type)}
+                  className={cn(
+                    "min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                    entityFilter === type
+                      ? "border-accent bg-accent-soft text-text"
+                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                  )}
+                >
+                  {copy.history.entities[type]}
+                </button>
+              )
+            )}
+          </div>
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              className="input min-h-9 py-1.5 pl-9 text-sm"
+              placeholder={copy.history.searchPlaceholder}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={copy.history.searchPlaceholder}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {entries.length === 0 ? (
         <EmptyState icon={HistoryIcon} title={copy.history.noEditsTitle} />
+      ) : renderedEntries.length === 0 ? (
+        <EmptyState icon={Search} title={copy.rooms.noMatchTitle}>
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm")}
+            onClick={() => {
+              setEntityFilter("all");
+              setQuery("");
+            }}
+          >
+            {copy.rooms.clearSearch}
+          </button>
+        </EmptyState>
       ) : (
         <ScrollBatchContainer className="space-y-3" deps={[renderedEntries.length]}>
           {renderedEntries.map(({ entry, summary, actor, canRestore }) => (

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AlertTriangle, BookOpen, CalendarClock } from "lucide-react";
+import { AlertTriangle, BookOpen, CalendarClock, Layers, ShieldAlert } from "lucide-react";
 import { AttendanceCard } from "@/components/attendance/AttendanceCard";
+import { AttendanceHeatmap } from "@/components/attendance/AttendanceHeatmap";
 import { AttendanceLogModal } from "@/components/attendance/LogModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
@@ -14,7 +15,7 @@ import { Modal } from "@/components/Modal";
 import { useOnline } from "@/components/OfflineProvider";
 import { AnimatedNumber, ScrollBatchContainer } from "@/components/Reveal";
 import { useToast } from "@/components/ToastProvider";
-import { buttonClass, EmptyState, PageHeader, PageLoader } from "@/components/ui";
+import { buttonClass, cn, EmptyState, PageHeader, PageLoader } from "@/components/ui";
 import {
   computeAttendance,
   summarizeGlobalAttendance,
@@ -50,6 +51,11 @@ type ProofView = {
   title: string;
 };
 
+type AttendanceViewMode = "risk" | "subject";
+type AttendanceFilter = "all" | "attention" | "safe" | "optional";
+
+const ATTENDANCE_VIEW_KEY = "apocrypha-attendance-view";
+
 export default function AttendancePage() {
   const { activeGroup } = useGroup();
   const { copy } = useI18n();
@@ -61,6 +67,8 @@ export default function AttendancePage() {
   const [error, setError] = useState<string | null>(null);
   const [adjustingKey, setAdjustingKey] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [viewMode, setViewMode] = useState<AttendanceViewMode>("risk");
+  const [filter, setFilter] = useState<AttendanceFilter>("all");
   const [logModalComponentId, setLogModalComponentId] = useState<string | null>(null);
   const [proofView, setProofView] = useState<ProofView | null>(null);
   const [proofLoadingId, setProofLoadingId] = useState<string | null>(null);
@@ -69,6 +77,26 @@ export default function AttendancePage() {
   const now = useNow();
   const online = useOnline();
   const { notify } = useToast();
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ATTENDANCE_VIEW_KEY);
+      if (saved === "risk" || saved === "subject") {
+        setViewMode(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function selectViewMode(next: AttendanceViewMode) {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(ATTENDANCE_VIEW_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const load = useCallback(async (quiet = false) => {
     if (!groupId) {
@@ -104,16 +132,12 @@ export default function AttendancePage() {
 
   const today = now ? todayInBucharest(now) : "";
 
-  const occurrences = useMemo(() => {
-    if (!context || !context.semester || !userId || !today) {
-      return [];
-    }
-    const startDate = today > context.semester.start_date ? today : context.semester.start_date;
-    if (startDate > context.semester.end_date) {
+  const semesterOccurrences = useMemo(() => {
+    if (!context || !context.semester || !userId) {
       return [];
     }
     return resolveOccurrences({
-      startDate,
+      startDate: context.semester.start_date,
       endDate: context.semester.end_date,
       semester: context.semester,
       breaks: context.breaks,
@@ -124,28 +148,15 @@ export default function AttendancePage() {
       rooms: context.rooms,
       userId
     });
-  }, [context, userId, today]);
+  }, [context, userId]);
 
-  const grouped = useMemo(() => {
-    if (!context) {
+  const occurrences = useMemo(() => {
+    if (!context?.semester || !today) {
       return [];
     }
-    return context.subjects
-      .map((subject) => ({
-        subject,
-        components: context.components
-          .filter((component) => component.subject_id === subject.id)
-          .slice()
-          .sort((left, right) => {
-            const kindDifference = KIND_ORDER[left.kind] - KIND_ORDER[right.kind];
-            if (kindDifference !== 0) {
-              return kindDifference;
-            }
-            return componentDisplayName(left).localeCompare(componentDisplayName(right), "ro");
-          })
-      }))
-      .filter((group) => group.components.length > 0);
-  }, [context]);
+    const startDate = today > context.semester.start_date ? today : context.semester.start_date;
+    return semesterOccurrences.filter((occ) => occ.date >= startDate && occ.date <= context.semester!.end_date);
+  }, [context?.semester, semesterOccurrences, today]);
 
   const summaries = useMemo(() => {
     const map = new Map<string, AttendanceSummary>();
@@ -163,6 +174,37 @@ export default function AttendancePage() {
     }
     return map;
   }, [context, occurrences, logs, now]);
+
+  const grouped = useMemo(() => {
+    if (!context) {
+      return [];
+    }
+    // Keep the existing order for subjects outside the critical and deficit bands.
+    const urgency = (id: string) => {
+      const summary = summaries.get(id);
+      return summary && (summary.status === "deficit" || summary.status === "critical")
+        ? summary.slack
+        : Number.MAX_SAFE_INTEGER;
+    };
+    return context.subjects
+      .map((subject) => ({
+        subject,
+        components: context.components
+          .filter((component) => component.subject_id === subject.id)
+          .slice()
+          .sort((left, right) => {
+            const riskDifference = urgency(left.id) - urgency(right.id);
+            if (riskDifference !== 0) return riskDifference;
+            const kindDifference = KIND_ORDER[left.kind] - KIND_ORDER[right.kind];
+            if (kindDifference !== 0) {
+              return kindDifference;
+            }
+            return componentDisplayName(left).localeCompare(componentDisplayName(right), "ro");
+          })
+      }))
+      .filter((group) => group.components.length > 0)
+      .sort((left, right) => urgency(left.components[0].id) - urgency(right.components[0].id));
+  }, [context, summaries]);
 
   const logsByComponent = useMemo(() => {
     const map = new Map<string, AttendanceLogRow[]>();
@@ -184,6 +226,93 @@ export default function AttendancePage() {
     }
     return map;
   }, [logs]);
+
+  const subjectById = useMemo(
+    () => new Map((context?.subjects ?? []).map((subject) => [subject.id, subject])),
+    [context?.subjects]
+  );
+
+  const riskBuckets = useMemo(() => {
+    if (!context) return [];
+    const items = context.components
+      .map((component) => {
+        const subject = subjectById.get(component.subject_id);
+        const summary = summaries.get(component.id);
+        if (!subject || !summary) return null;
+        return { component, subject, summary };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .filter(({ summary }) => {
+        if (filter === "attention") return summary.status === "deficit" || summary.status === "critical";
+        if (filter === "safe") return summary.status === "safe" || summary.status === "on_track";
+        if (filter === "optional") return summary.status === "optional";
+        return true;
+      });
+
+    const buckets: Array<{
+      key: string;
+      label: string;
+      tone: string;
+      items: typeof items;
+    }> = [
+      {
+        key: "attention",
+        label: copy.attendance.groupNeedsAttention,
+        tone: "text-status-warn-ink",
+        items: items
+          .filter((i) => i.summary.status === "deficit" || i.summary.status === "critical")
+          .sort((a, b) => a.summary.slack - b.summary.slack || a.subject.name.localeCompare(b.subject.name, "ro"))
+      },
+      {
+        key: "on_track",
+        label: copy.attendance.groupOnTrack,
+        tone: "text-status-track-ink",
+        items: items
+          .filter((i) => i.summary.status === "on_track")
+          .sort((a, b) => a.summary.slack - b.summary.slack || a.subject.name.localeCompare(b.subject.name, "ro"))
+      },
+      {
+        key: "met",
+        label: copy.attendance.groupMet,
+        tone: "text-status-safe-ink",
+        items: items
+          .filter((i) => i.summary.status === "safe")
+          .sort((a, b) => a.subject.name.localeCompare(b.subject.name, "ro"))
+      },
+      {
+        key: "optional",
+        label: copy.attendance.groupOptional,
+        tone: "text-text-muted",
+        items: items
+          .filter((i) => i.summary.status === "optional")
+          .sort((a, b) => a.subject.name.localeCompare(b.subject.name, "ro"))
+      }
+    ];
+    return buckets.filter((b) => b.items.length > 0);
+  }, [context, subjectById, summaries, filter, copy.attendance]);
+
+  const filteredGrouped = useMemo(() => {
+    if (filter === "all") return grouped;
+    return grouped
+      .map((group) => ({
+        ...group,
+        components: group.components.filter((component) => {
+          const summary = summaries.get(component.id);
+          if (!summary) return false;
+          if (filter === "attention") return summary.status === "deficit" || summary.status === "critical";
+          if (filter === "safe") return summary.status === "safe" || summary.status === "on_track";
+          if (filter === "optional") return summary.status === "optional";
+          return true;
+        })
+      }))
+      .filter((group) => group.components.length > 0);
+  }, [grouped, filter, summaries]);
+
+  const attentionCount = useMemo(
+    () =>
+      Array.from(summaries.values()).filter((s) => s.status === "deficit" || s.status === "critical").length,
+    [summaries]
+  );
 
   function toggleExpanded(componentId: string) {
     setExpanded((current) => {
@@ -319,6 +448,7 @@ export default function AttendancePage() {
       <PageHeader
         index="03"
         label={copy.attendance.label}
+        compact
         title={copy.attendance.title}
         meta={
           <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
@@ -373,6 +503,69 @@ export default function AttendancePage() {
 
       {!online ? <p className="hint mb-4">Offline. Logging and catch-up edits are locked until the connection returns.</p> : null}
 
+      {componentCount > 0 && today ? (
+        <AttendanceHeatmap
+          semester={context.semester}
+          occurrences={semesterOccurrences}
+          logs={logs}
+          today={today}
+        />
+      ) : null}
+
+      {componentCount > 0 ? (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter attendance">
+            {(
+              [
+                ["all", copy.attendance.filterAll, componentCount],
+                ["attention", copy.attendance.filterAttention, attentionCount],
+                ["safe", copy.attendance.filterSafe, null],
+                ["optional", copy.attendance.filterOptional, null]
+              ] as const
+            ).map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                  filter === key
+                    ? "border-accent bg-accent-soft text-text"
+                    : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                )}
+              >
+                <span>{label}</span>
+                {count !== null && count > 0 ? (
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">{count}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+
+          <div className="segmented" role="group" aria-label="Attendance layout">
+            <button
+              type="button"
+              className="segmented-item"
+              aria-pressed={viewMode === "risk"}
+              onClick={() => selectViewMode("risk")}
+            >
+              <ShieldAlert size={14} aria-hidden="true" />
+              {copy.attendance.viewByRisk}
+            </button>
+            <button
+              type="button"
+              className="segmented-item"
+              aria-pressed={viewMode === "subject"}
+              onClick={() => selectViewMode("subject")}
+            >
+              <Layers size={14} aria-hidden="true" />
+              {copy.attendance.viewBySubject}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {componentCount === 0 ? (
         <EmptyState
           icon={BookOpen}
@@ -383,10 +576,51 @@ export default function AttendancePage() {
             Go to subjects
           </Link>
         </EmptyState>
+      ) : viewMode === "risk" ? (
+        riskBuckets.length === 0 ? (
+          <EmptyState icon={BookOpen} title={copy.attendance.noLogsYet}>
+            <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setFilter("all")}>
+              {copy.attendance.filterAll}
+            </button>
+          </EmptyState>
+        ) : (
+          <div className="space-y-8">
+            {riskBuckets.map((bucket) => (
+              <section key={bucket.key}>
+                <div className="mb-3 flex items-center gap-2">
+                  <h2 className={cn("section-heading", bucket.tone)}>{bucket.label}</h2>
+                  <span className="meta">· {bucket.items.length}</span>
+                </div>
+                <div className="grid items-start gap-3 xl:grid-cols-2">
+                  {bucket.items.map(({ component, subject, summary }) => (
+                    <AttendanceCard
+                      key={component.id}
+                      component={component}
+                      subjectName={subject.name}
+                      subjectColor={subject.color}
+                      subjectIsPersonal={subject.is_personal}
+                      summary={summary}
+                      logs={logsByComponent.get(component.id) ?? []}
+                      expanded={expanded.has(component.id)}
+                      onToggle={() => toggleExpanded(component.id)}
+                      onAdjust={(delta) => void handleAdjust(component.id, delta)}
+                      adjustingKey={adjustingKey}
+                      online={online}
+                      onOpenLog={() => setLogModalComponentId(component.id)}
+                      onViewProof={(log) => void handleViewProof(log)}
+                      proofLoadingId={proofLoadingId}
+                      onDeleteLog={(log) => setDeleteTarget(log)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )
       ) : (
-        <ScrollBatchContainer className="space-y-8" deps={[grouped.length, componentCount]}>
-          {grouped.map((group) => (
-            <section key={group.subject.id}>
+        <ScrollBatchContainer className="grid items-start gap-x-4 gap-y-8 xl:grid-cols-2" deps={[filteredGrouped.length, componentCount]}>
+          {filteredGrouped.map((group) => (
+            <section key={group.subject.id} className={group.components.length > 1 ? "min-w-0 xl:col-span-2" : "min-w-0"}>
               <div data-batch-item className="mb-3 flex flex-wrap items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -402,7 +636,7 @@ export default function AttendancePage() {
                   {group.components.length === 1 ? copy.attendance.componentOne : copy.attendance.componentMany}
                 </span>
               </div>
-              <div className="grid gap-3 xl:grid-cols-2">
+              <div className={group.components.length > 1 ? "grid gap-3 xl:grid-cols-2" : "grid gap-3"}>
                 {group.components.map((component) => {
                   const summary = summaries.get(component.id);
                   if (!summary) {
