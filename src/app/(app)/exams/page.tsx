@@ -7,6 +7,7 @@ import {
   Award,
   Calculator,
   CalendarClock,
+  Flag,
   GraduationCap,
   Lock,
   MapPin,
@@ -18,6 +19,8 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ExamModal } from "@/components/exams/ExamModal";
 import { GradeCalculatorDrawer } from "@/components/exams/GradeCalculatorDrawer";
+import { SuggestCorrectionModal } from "@/components/SuggestCorrectionModal";
+import { formatGroupFull } from "@/lib/groups";
 import { useGroup } from "@/components/GroupProvider";
 import { useI18n } from "@/components/LanguageProvider";
 import { Modal } from "@/components/Modal";
@@ -293,6 +296,7 @@ export default function ExamsPage() {
   const [modalState, setModalState] = useState<ExamModalState | null>(null);
   const [gradeTarget, setGradeTarget] = useState<ExamEntry | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [suggestExamTarget, setSuggestExamTarget] = useState<{ entityId: string; label: string } | null>(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ExamEntry | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -671,6 +675,23 @@ export default function ExamsPage() {
                     {entry.exam.obtained_grade !== null ? formatGrade(entry.exam.obtained_grade) : copy.exams.myGrade}
                   </span>
                 </button>
+                {!entry.subject.is_personal ? (
+                  <button
+                    type="button"
+                    className={buttonClass("ghost", "sm", "btn-icon")}
+                    onClick={() =>
+                      setSuggestExamTarget({
+                        entityId: entry.exam.id,
+                        label: `${entry.subject.name} · ${fmtTag(entry.exam)} · ${formatDateMedium(entry.date, locale)} ${entry.time}`
+                      })
+                    }
+                    disabled={!online}
+                    title={copy.history.suggestCorrection}
+                    aria-label={`${copy.history.suggestCorrection}: ${entry.subject.name}`}
+                  >
+                    <Flag size={14} aria-hidden="true" />
+                  </button>
+                ) : null}
                 {canModifyExam ? (
                   <>
                     <div className="hidden items-center gap-1 sm:flex">
@@ -945,6 +966,18 @@ export default function ExamsPage() {
           userId={userId}
           onClose={() => setCalculatorOpen(false)}
           onChanged={() => load(true)}
+        />
+      ) : null}
+
+      {suggestExamTarget && groupId && userId ? (
+        <SuggestCorrectionModal
+          groupId={groupId}
+          groupLabel={activeGroup ? formatGroupFull(activeGroup) : copy.subjects.shared}
+          userId={userId}
+          initialEntityType="exam"
+          initialEntityId={suggestExamTarget.entityId}
+          initialTargetLabel={suggestExamTarget.label}
+          onClose={() => setSuggestExamTarget(null)}
         />
       ) : null}
 

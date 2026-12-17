@@ -413,3 +413,20 @@ export const resourceLinkSnapshotSchema = z.object({
   tag: z.enum(["Moodle", "Drive", "WhatsApp", "Discord", "Slides", "Other"]),
   deleted_at: z.string().nullable()
 });
+
+export const correctionSuggestionSchema = z.object({
+  entity_type: z.enum(["schedule_slot", "exam", "subject", "room", "duplicate", "other"]),
+  entity_id: nullableUuid.optional().transform((v) => v ?? null),
+  target_label: requiredText(160, "Describe which class, exam, or room needs a fix."),
+  summary: z
+    .string()
+    .trim()
+    .min(3, "Add a short explanation of the correction (at least 3 characters).")
+    .max(500, "Keep the correction under 500 characters."),
+  source_url: z
+    .preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? null : value),
+      z.string().trim().url("Enter a valid link (https://...) or leave empty.").max(300).nullable().optional()
+    )
+    .transform((value) => value ?? null)
+});

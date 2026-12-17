@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AlertTriangle, BookOpen, CalendarClock, Layers, ShieldAlert } from "lucide-react";
+import { AlertTriangle, BookOpen, CalendarClock, Layers, ShieldAlert, Sparkles } from "lucide-react";
 import { AttendanceCard } from "@/components/attendance/AttendanceCard";
 import { AttendanceHeatmap } from "@/components/attendance/AttendanceHeatmap";
 import { AttendanceLogModal } from "@/components/attendance/LogModal";
+import { SemesterRecapModal } from "@/components/attendance/SemesterRecapModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
 import { InfoTip } from "@/components/InfoTip";
@@ -69,6 +70,7 @@ export default function AttendancePage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<AttendanceViewMode>("risk");
   const [filter, setFilter] = useState<AttendanceFilter>("all");
+  const [recapOpen, setRecapOpen] = useState(false);
   const [logModalComponentId, setLogModalComponentId] = useState<string | null>(null);
   const [proofView, setProofView] = useState<ProofView | null>(null);
   const [proofLoadingId, setProofLoadingId] = useState<string | null>(null);
@@ -452,9 +454,21 @@ export default function AttendancePage() {
         title={copy.attendance.title}
         meta={
           <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
-            <span className="tag tone-muted">
-              {componentCount} {componentCount === 1 ? copy.attendance.componentOne : copy.attendance.componentMany}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="tag tone-muted">
+                {componentCount} {componentCount === 1 ? copy.attendance.componentOne : copy.attendance.componentMany}
+              </span>
+              {componentCount > 0 ? (
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => setRecapOpen(true)}
+                >
+                  <Sparkles size={13} className="text-accent-ink" aria-hidden="true" />
+                  {copy.attendance.recapButton}
+                </button>
+              ) : null}
+            </div>
             <div className="grid w-full grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface font-mono sm:w-[356px]">
               <div className="px-3 py-2">
                 <InfoTip tip={copy.arcadeTips.overallRank} align="left">
@@ -678,6 +692,19 @@ export default function AttendancePage() {
             setLogModalComponentId(null);
             await load(true);
           }}
+        />
+      ) : null}
+
+      {recapOpen ? (
+        <SemesterRecapModal
+          semester={context.semester}
+          subjects={context.subjects}
+          components={context.components}
+          exams={context.exams}
+          logs={logs}
+          summaries={summaries}
+          globalStats={globalStats}
+          onClose={() => setRecapOpen(false)}
         />
       ) : null}
 

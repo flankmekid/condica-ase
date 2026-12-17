@@ -13,6 +13,7 @@ import {
   Clock,
   Copy,
   Eye,
+  Flag,
   GraduationCap,
   History,
   LayoutGrid,
@@ -32,6 +33,7 @@ import { ExceptionModal } from "@/components/schedule/ExceptionModal";
 import { MakeupModal } from "@/components/schedule/MakeupModal";
 import { SlotModal } from "@/components/schedule/SlotModal";
 import { detectDuplicateExamIds, WeekTimetableGrid } from "@/components/schedule/WeekTimetableGrid";
+import { SuggestCorrectionModal } from "@/components/SuggestCorrectionModal";
 import { useToast } from "@/components/ToastProvider";
 import {
   buttonClass,
@@ -159,6 +161,7 @@ export default function WeekPage() {
   const [exceptionAction, setExceptionAction] = useState<ExceptionActionState | null>(null);
   const [deleteSlotTarget, setDeleteSlotTarget] = useState<ScheduleSlotRow | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
+  const [suggestTarget, setSuggestTarget] = useState<{ entityId: string | null; label: string } | null>(null);
   const [deletingSlot, setDeletingSlot] = useState(false);
   const [removingException, setRemovingException] = useState(false);
   const now = useNow();
@@ -1134,14 +1137,29 @@ export default function WeekPage() {
                 }
               />
               {!selected.subjectIsPersonal ? (
-                <Link
-                  href={`/history?q=${encodeURIComponent(selected.subjectName)}`}
-                  onClick={() => setSelectedOccurrence(null)}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent-ink hover:underline"
-                >
-                  <History size={13} aria-hidden="true" />
-                  {copy.week.viewHistory}
-                </Link>
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  <Link
+                    href={`/history?q=${encodeURIComponent(selected.subjectName)}`}
+                    onClick={() => setSelectedOccurrence(null)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-ink hover:underline"
+                  >
+                    <History size={13} aria-hidden="true" />
+                    {copy.week.viewHistory}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const label = `${selected.subjectName} · ${formatDateLong(selected.date, locale)} ${selected.startTime} (${selected.roomLabel})`;
+                      setSuggestTarget({ entityId: selected.slotId, label });
+                      setSelectedOccurrence(null);
+                    }}
+                    disabled={!online}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text disabled:opacity-45"
+                  >
+                    <Flag size={13} aria-hidden="true" />
+                    {copy.history.suggestCorrection}
+                  </button>
+                </div>
               ) : null}
             </div>
 
@@ -1373,6 +1391,18 @@ export default function WeekPage() {
             setExceptionAction(null);
             await load(true);
           }}
+        />
+      ) : null}
+
+      {suggestTarget && groupId && userId ? (
+        <SuggestCorrectionModal
+          groupId={groupId}
+          groupLabel={activeGroup ? formatGroupFull(activeGroup) : copy.subjects.shared}
+          userId={userId}
+          initialEntityType="schedule_slot"
+          initialEntityId={suggestTarget.entityId}
+          initialTargetLabel={suggestTarget.label}
+          onClose={() => setSuggestTarget(null)}
         />
       ) : null}
 

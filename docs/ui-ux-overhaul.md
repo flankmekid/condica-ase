@@ -43,9 +43,12 @@ Comprehensive evolution of Apocrypha's editorial, academic, arcade, and collabor
 - [x] Added **Recent group changes** feed in the Today sidebar (last 4 shared `change_log` edits with contributor attribution and link to `/history`).
 - [x] Added Lock (`Personal`) and Users (`Shared`) scope indicators plus contextual `/history?q=...` links on `Subjects` cards and the `Week` occurrence drawer.
 - [x] Upgraded `History` (`src/app/(app)/history/page.tsx`) with entity-type filter pills, live search, URL `?q=`/`?entity=` pre-filtering, and a shared-scope banner.
+- [x] Implemented **Suggest correction** workflow (`supabase/migrations/0006_correction_suggestions.sql`, `src/components/SuggestCorrectionModal.tsx`, and the **Suggestions** review tab in `/history`): non-editor group members can propose fixes with optional source links from Week, Exams, or History; editors can resolve or dismiss; RLS prevents non-editors from directly mutating shared academic tables.
 
 ### Phase 4 — Product Personality & Power-User Navigation
 - [x] Implemented global **Command Palette** (`Ctrl+K` / `Cmd+K`, `src/components/CommandPalette.tsx`) accessible from both desktop sidebar and mobile header: jump to any route, search subjects and rooms (with inline room detail preview), switch ASE group, toggle dark/light theme, and cycle language (`Hybrid` / `EN` / `RO`).
+- [x] Implemented private **End-of-Semester Recap** modal (`src/components/attendance/SemesterRecapModal.tsx`, accessible from `/attendance`): summarizes overall rank, classes attended, Full Combos, longest streak, recovered absences, attendance requirements met, recorded ECTS average, finalized credits, bursă targets met, and standout subjects, with an explicit private banner and opt-in copy-to-clipboard summary.
+- [x] Aligned Week Timetable (`src/components/schedule/WeekTimetableGrid.tsx`) to ASE's 1h30 + 10 min break slot cadence (`07:30–21:00`) with generous card vertical height (`108px` per 90-min slot) to eliminate text clipping on long Romanian subject names + professor names.
 - [x] Localized all new UI strings across `Hybrid`, `English`, and `Romanian` (`src/lib/i18n.ts`).
 
 ## Design Decisions & Rationale
@@ -60,7 +63,6 @@ Comprehensive evolution of Apocrypha's editorial, academic, arcade, and collabor
 - **Note on live authenticated inspection**: Automated checks verified TypeScript, ESLint, and production Next.js bundling. Live authenticated browser testing against a populated Supabase session (RLS writes, live undo persistence, mobile touch feel on real devices) should be verified in your local/staging session.
 
 ## Remaining / Optional Follow-Up Work
-- [ ] Evaluate a non-editor "Suggest correction" workflow (requires a new `correction_suggestions` table + RLS policy migration before UI rollout).
+- [ ] Apply `supabase/migrations/0006_correction_suggestions.sql` to your Supabase database to activate live persistence for the Suggest Correction workflow.
 - [ ] Evaluate whether editors need a distinct "unconfigured" vs "explicit zero" attendance minimum (current schema uses `0` as default).
-- [ ] Add an optional private **End-of-Semester Recap** modal once a semester reaches completion.
 - [ ] Capture updated desktop and mobile screenshots in `docs/screenshots/` after authenticating with live seed data.

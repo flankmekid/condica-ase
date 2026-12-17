@@ -16,6 +16,8 @@ export type ChangeEntityType =
   | "resource_links";
 export type ChangeAction = "insert" | "update" | "soft_delete" | "restore" | "delete";
 export type PanicStatus = "safe" | "on_track" | "critical" | "deficit" | "optional";
+export type SuggestionEntityType = "schedule_slot" | "exam" | "subject" | "room" | "duplicate" | "other";
+export type SuggestionStatus = "open" | "resolved" | "dismissed";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -593,6 +595,42 @@ export function defineTable<Row, Insert, Update>(): TableDefinition<Row, Insert,
   return {} as TableDefinition<Row, Insert, Update>;
 }
 
+export type CorrectionSuggestionRow = {
+  id: string;
+  group_id: string;
+  submitted_by: string;
+  entity_type: SuggestionEntityType;
+  entity_id: string | null;
+  target_label: string;
+  summary: string;
+  source_url: string | null;
+  status: SuggestionStatus;
+  resolution_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CorrectionSuggestionInsert = {
+  id?: string;
+  group_id: string;
+  submitted_by: string;
+  entity_type: SuggestionEntityType;
+  entity_id?: string | null;
+  target_label: string;
+  summary: string;
+  source_url?: string | null;
+  status?: SuggestionStatus;
+  resolution_note?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CorrectionSuggestionUpdate = Partial<CorrectionSuggestionInsert>;
+
 export type Database = {
   public: {
     Tables: {
@@ -615,6 +653,11 @@ export type Database = {
       attendance_logs: TableDefinition<AttendanceLogRow, AttendanceLogInsert, AttendanceLogUpdate>;
       resource_links: TableDefinition<ResourceLinkRow, ResourceLinkInsert, ResourceLinkUpdate>;
       change_log: TableDefinition<ChangeLogRow, ChangeLogInsert, Partial<ChangeLogInsert>>;
+      correction_suggestions: TableDefinition<
+        CorrectionSuggestionRow,
+        CorrectionSuggestionInsert,
+        CorrectionSuggestionUpdate
+      >;
       reminder_tokens: TableDefinition<ReminderTokenRow, ReminderTokenInsert, Partial<ReminderTokenInsert>>;
       reminder_dispatches: TableDefinition<
         {

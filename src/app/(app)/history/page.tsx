@@ -1,12 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, History as HistoryIcon, RotateCcw, Search, UserRound } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ExternalLink,
+  Flag,
+  History as HistoryIcon,
+  RotateCcw,
+  Search,
+  Trash2,
+  UserRound,
+  X
+} from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useGroup } from "@/components/GroupProvider";
 import { useI18n } from "@/components/LanguageProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { ScrollBatchContainer } from "@/components/Reveal";
+import { SuggestCorrectionModal } from "@/components/SuggestCorrectionModal";
 import { useToast } from "@/components/ToastProvider";
 import { buttonClass, cn, EmptyState, PageHeader, PageLoader, ScopeBanner, Spinner } from "@/components/ui";
 import { formatGroupFull } from "@/lib/groups";
@@ -22,7 +34,15 @@ import type { ComponentKind } from "@/types/db";
 import { canRevert, revertChangeLogEntry } from "@/lib/revert";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { formatTimestampLong, normalizeTime } from "@/lib/time";
-import type { ChangeEntityType, ChangeLogRow, ExceptionType, Json, ProfileRow } from "@/types/db";
+import type {
+  ChangeEntityType,
+  ChangeLogRow,
+  CorrectionSuggestionRow,
+  ExceptionType,
+  Json,
+  ProfileRow,
+  SuggestionStatus
+} from "@/types/db";
 
 const PAGE_SIZE = 60;
 
@@ -192,6 +212,11 @@ export default function HistoryPage() {
   const { copy, locale } = useI18n();
   const groupId = activeGroup?.id ?? null;
   const [entries, setEntries] = useState<ChangeLogRow[]>([]);
+  const [suggestions, setSuggestions] = useState<CorrectionSuggestionRow[]>([]);
+  const [suggestionsSupported, setSuggestionsSupported] = useState(true);
+  const [activeTab, setActiveTab] = useState<"changes" | "suggestions">("changes");
+  const [suggestModalOpen, setSuggestModalOpen] = useState(false);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<Record<string, string>>({});
   const [roomById, setRoomById] = useState<Record<string, string>>({});
   const [userId, setUserId] = useState<string | null>(null);
@@ -220,6 +245,9 @@ export default function HistoryPage() {
       ) {
         setEntityFilter(entity);
       }
+      if (params.get("tab") === "suggestions") {
+        setActiveTab("suggestions");
+      }
     } catch {
       // ignore URL parsing errors
     }
@@ -237,7 +265,7 @@ export default function HistoryPage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const user = await getAuthenticatedUser(supabase);
-      const [logResult, profileResult, roomRows] = await Promise.all([
+      const [logResult, profileResult, roomRows, suggestionsResult] = await Promise.all([
         supabase
           .from("change_log")
           .select("*")
@@ -245,13 +273,26 @@ export default function HistoryPage() {
           .order("created_at", { ascending: false })
           .limit(PAGE_SIZE + 1),
         supabase.from("profiles").select("*"),
-        loadRooms(supabase, groupId)
+        loadRooms(supabase, groupId),
+        supabase
+          .from("correction_suggestions")
+          .select("*")
+          .eq("group_id", groupId)
+          .order("created_at", { ascending: false })
+          .limit(60)
       ]);
       if (logResult.error) {
         throw new Error(logResult.error.message);
       }
       if (profileResult.error) {
         throw new Error(profileResult.error.message);
+      }
+      if (suggestionsResult.error) {
+        setSuggestionsSupported(false);
+        setSuggestions([]);
+      } else {
+        setSuggestionsSupported(true);
+        setSuggestions(suggestionsResult.data ?? []);
       }
       const rows = logResult.data ?? [];
       const profileMap: Record<string, string> = {};
@@ -326,6 +367,53 @@ export default function HistoryPage() {
     }
   }
 
+  async function handleSuggestionStatus(suggestion: CorrectionSuggestionRow, status: Exclude<SuggestionStatus, "open">) {
+    if (!userId || !canEdit || !online) return;
+    setReviewingId(suggestion.id);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error: updateError } = await supabase
+        .from("correction_suggestions")
+        .update({
+          status,
+          reviewed_by: userId,
+          reviewed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", suggestion.id);
+      if (updateError) {
+        throw new Error(updateError.message);
+      }
+      notify(`${suggestion.target_label}: ${copy.history.suggestionStatus[status]}.`);
+      await load(true);
+    } catch (reviewError) {
+      notify(getErrorMessage(reviewError), "error");
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  async function handleWithdrawSuggestion(suggestion: CorrectionSuggestionRow) {
+    if (!userId || !online) return;
+    setReviewingId(suggestion.id);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error: deleteError } = await supabase
+        .from("correction_suggestions")
+        .delete()
+        .eq("id", suggestion.id);
+      if (deleteError) {
+        throw new Error(deleteError.message);
+      }
+      notify(`${suggestion.target_label}: removed.`);
+      await load(true);
+    } catch (deleteError) {
+      notify(getErrorMessage(deleteError), "error");
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
   const renderedEntries = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return entries
@@ -376,149 +464,318 @@ export default function HistoryPage() {
             {hasMore ? "+" : ""} {copy.history.entries}
           </span>
         }
+        actions={
+          groupId && userId ? (
+            <button
+              type="button"
+              className={buttonClass("secondary", "sm")}
+              onClick={() => setSuggestModalOpen(true)}
+              disabled={!online}
+            >
+              <Flag size={14} aria-hidden="true" />
+              {copy.history.suggestCorrection}
+            </button>
+          ) : undefined
+        }
       />
 
       {!online ? <p className="hint mb-4">{copy.nav.offline}</p> : null}
 
-      {activeGroup ? (
-        <ScopeBanner
-          className="mb-4"
-          scope="group"
-          label={formatGroupFull(activeGroup)}
-          detail={copy.subjects.shared}
-        />
-      ) : null}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="segmented" role="group" aria-label="History sections">
+          <button
+            type="button"
+            className="segmented-item"
+            aria-pressed={activeTab === "changes"}
+            onClick={() => setActiveTab("changes")}
+          >
+            <HistoryIcon size={14} aria-hidden="true" />
+            {copy.history.tabChanges}
+          </button>
+          <button
+            type="button"
+            className="segmented-item"
+            aria-pressed={activeTab === "suggestions"}
+            onClick={() => setActiveTab("suggestions")}
+          >
+            <Flag size={14} aria-hidden="true" />
+            {copy.history.tabSuggestions}
+            {suggestions.filter((s) => s.status === "open").length > 0 ? (
+              <span className="tag tone-warn ml-1 py-0 text-[10px]">
+                {suggestions.filter((s) => s.status === "open").length}
+              </span>
+            ) : null}
+          </button>
+        </div>
 
-      {entries.length > 0 ? (
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter history by type">
+        {activeGroup ? (
+          <ScopeBanner
+            scope="group"
+            label={formatGroupFull(activeGroup)}
+            detail={copy.subjects.shared}
+            className="py-1.5"
+          />
+        ) : null}
+      </div>
+
+      {activeTab === "suggestions" ? (
+        !suggestionsSupported ? (
+          <EmptyState
+            icon={Flag}
+            title={copy.history.noSuggestionsTitle}
+            description="Run supabase/migrations/0006_correction_suggestions.sql in Supabase to activate shared correction suggestions."
+          />
+        ) : suggestions.length === 0 ? (
+          <EmptyState
+            icon={Flag}
+            title={copy.history.noSuggestionsTitle}
+            description={copy.history.noSuggestionsDesc}
+          >
             <button
               type="button"
-              aria-pressed={entityFilter === "all"}
-              onClick={() => setEntityFilter("all")}
-              className={cn(
-                "min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                entityFilter === "all"
-                  ? "border-accent bg-accent-soft text-text"
-                  : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
-              )}
+              className={buttonClass("secondary", "sm")}
+              onClick={() => setSuggestModalOpen(true)}
+              disabled={!online}
             >
-              {copy.history.filterAll}
+              <Flag size={14} aria-hidden="true" />
+              {copy.history.suggestCorrection}
             </button>
-            {(["schedule_slots", "schedule_exceptions", "subjects", "subject_components", "resource_links"] as const).map(
-              (type) => (
+          </EmptyState>
+        ) : (
+          <div className="space-y-3">
+            {suggestions.map((item) => {
+              const submitter = profiles[item.submitted_by] ?? copy.history.unknownMember;
+              const reviewer = item.reviewed_by ? profiles[item.reviewed_by] ?? copy.history.unknownMember : null;
+              const busy = reviewingId === item.id;
+              const statusTone =
+                item.status === "open"
+                  ? "tone-warn"
+                  : item.status === "resolved"
+                    ? "tone-safe"
+                    : "tone-muted";
+              return (
+                <article key={item.id} className="panel p-4 sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={cn("tag", statusTone)}>{copy.history.suggestionStatus[item.status]}</span>
+                        <span className="tag tone-muted">{copy.history.suggestionTypes[item.entity_type]}</span>
+                        <span className="meta">{formatTimestampLong(item.created_at, locale)}</span>
+                      </div>
+                      <h2 className="mt-2.5 text-base font-semibold leading-snug text-text">{item.target_label}</h2>
+                      <p className="mt-1.5 text-sm leading-6 text-text-secondary">{item.summary}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-3 font-mono text-[11px] text-text-muted">
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserRound size={11} aria-hidden="true" />
+                          {submitter}
+                        </span>
+                        {item.source_url ? (
+                          <a
+                            href={item.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-accent-ink hover:underline"
+                          >
+                            <ExternalLink size={11} aria-hidden="true" />
+                            {copy.history.sourceLink}
+                          </a>
+                        ) : null}
+                        {reviewer && item.reviewed_at ? (
+                          <span>
+                            {copy.history.suggestionStatus[item.status]} · {reviewer}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {canEdit && item.status === "open" ? (
+                        <>
+                          <button
+                            type="button"
+                            className={buttonClass("secondary", "sm")}
+                            onClick={() => void handleSuggestionStatus(item, "resolved")}
+                            disabled={!online || busy}
+                          >
+                            {busy ? <Spinner size={13} /> : <Check size={13} aria-hidden="true" />}
+                            {copy.history.markResolved}
+                          </button>
+                          <button
+                            type="button"
+                            className={buttonClass("ghost", "sm")}
+                            onClick={() => void handleSuggestionStatus(item, "dismissed")}
+                            disabled={!online || busy}
+                          >
+                            <X size={13} aria-hidden="true" />
+                            {copy.history.markDismissed}
+                          </button>
+                        </>
+                      ) : null}
+                      {item.status === "open" && item.submitted_by === userId ? (
+                        <button
+                          type="button"
+                          className={buttonClass("ghost", "sm")}
+                          onClick={() => void handleWithdrawSuggestion(item)}
+                          disabled={!online || busy}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                          {copy.history.withdrawSuggestion}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <>
+          {entries.length > 0 ? (
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter history by type">
                 <button
-                  key={type}
                   type="button"
-                  aria-pressed={entityFilter === type}
-                  onClick={() => setEntityFilter(type)}
+                  aria-pressed={entityFilter === "all"}
+                  onClick={() => setEntityFilter("all")}
                   className={cn(
                     "min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                    entityFilter === type
+                    entityFilter === "all"
                       ? "border-accent bg-accent-soft text-text"
                       : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
                   )}
                 >
-                  {copy.history.entities[type]}
+                  {copy.history.filterAll}
                 </button>
-              )
-            )}
-          </div>
-          <div className="relative w-full sm:max-w-xs">
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              className="input min-h-9 py-1.5 pl-9 text-sm"
-              placeholder={copy.history.searchPlaceholder}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label={copy.history.searchPlaceholder}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {entries.length === 0 ? (
-        <EmptyState icon={HistoryIcon} title={copy.history.noEditsTitle} />
-      ) : renderedEntries.length === 0 ? (
-        <EmptyState icon={Search} title={copy.rooms.noMatchTitle}>
-          <button
-            type="button"
-            className={buttonClass("secondary", "sm")}
-            onClick={() => {
-              setEntityFilter("all");
-              setQuery("");
-            }}
-          >
-            {copy.rooms.clearSearch}
-          </button>
-        </EmptyState>
-      ) : (
-        <ScrollBatchContainer className="space-y-3" deps={[renderedEntries.length]}>
-          {renderedEntries.map(({ entry, summary, actor, canRestore }) => (
-            <article key={entry.id} data-batch-item className="panel p-4 sm:p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="tag tone-accent">{copy.history.actions[entry.action]}</span>
-                    <span className="tag tone-muted">{copy.history.entities[entry.entity_type]}</span>
-                    <span className="meta">{formatTimestampLong(entry.created_at, locale)}</span>
-                  </div>
-                  <h2 className="mt-3 text-base font-semibold leading-snug tracking-[-0.015em] text-text">
-                    {summary.headline}
-                  </h2>
-                  {summary.changes.length > 0 ? (
-                    <ul className="mt-2 space-y-1">
-                      {summary.changes.slice(0, 4).map((change, index) => (
-                        <li key={`${change}-${index}`} className="font-mono text-[11px] leading-5 text-text-muted">
-                          {change}
-                        </li>
-                      ))}
-                      {summary.changes.length > 4 ? (
-                        <li className="font-mono text-[11px] leading-5 text-text-muted">
-                          {copy.history.moreFields(summary.changes.length - 4)}
-                        </li>
-                      ) : null}
-                    </ul>
-                  ) : null}
-                  <p className="mt-3 inline-flex items-center gap-1.5 font-mono text-[10px] leading-5 text-text-muted">
-                    <UserRound size={11} aria-hidden="true" />
-                    {actor}
-                  </p>
-                </div>
-                {canRestore && canEdit ? (
-                  <button
-                    type="button"
-                    className={buttonClass("secondary", "sm", "shrink-0")}
-                    onClick={() => setPendingRevert(entry)}
-                    disabled={!online || reverting}
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                    {copy.history.revert}
-                  </button>
-                ) : null}
+                {(["schedule_slots", "schedule_exceptions", "subjects", "subject_components", "resource_links"] as const).map(
+                  (type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={entityFilter === type}
+                      onClick={() => setEntityFilter(type)}
+                      className={cn(
+                        "min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                        entityFilter === type
+                          ? "border-accent bg-accent-soft text-text"
+                          : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                      )}
+                    >
+                      {copy.history.entities[type]}
+                    </button>
+                  )
+                )}
               </div>
-            </article>
-          ))}
-          {hasMore ? (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                className={buttonClass("secondary")}
-                onClick={() => void loadMore()}
-                disabled={loadingMore}
-              >
-                {loadingMore ? <Spinner /> : null}
-                {copy.history.loadOlder}
-              </button>
+              <div className="relative w-full sm:max-w-xs">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  className="input min-h-9 py-1.5 pl-9 text-sm"
+                  placeholder={copy.history.searchPlaceholder}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label={copy.history.searchPlaceholder}
+                />
+              </div>
             </div>
           ) : null}
-        </ScrollBatchContainer>
+
+          {entries.length === 0 ? (
+            <EmptyState icon={HistoryIcon} title={copy.history.noEditsTitle} />
+          ) : renderedEntries.length === 0 ? (
+            <EmptyState icon={Search} title={copy.rooms.noMatchTitle}>
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                onClick={() => {
+                  setEntityFilter("all");
+                  setQuery("");
+                }}
+              >
+                {copy.rooms.clearSearch}
+              </button>
+            </EmptyState>
+          ) : (
+            <ScrollBatchContainer className="space-y-3" deps={[renderedEntries.length]}>
+              {renderedEntries.map(({ entry, summary, actor, canRestore }) => (
+                <article key={entry.id} data-batch-item className="panel p-4 sm:p-5">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="tag tone-accent">{copy.history.actions[entry.action]}</span>
+                        <span className="tag tone-muted">{copy.history.entities[entry.entity_type]}</span>
+                        <span className="meta">{formatTimestampLong(entry.created_at, locale)}</span>
+                      </div>
+                      <h2 className="mt-3 text-base font-semibold leading-snug tracking-[-0.015em] text-text">
+                        {summary.headline}
+                      </h2>
+                      {summary.changes.length > 0 ? (
+                        <ul className="mt-2 space-y-1">
+                          {summary.changes.slice(0, 4).map((change, index) => (
+                            <li key={`${change}-${index}`} className="font-mono text-[11px] leading-5 text-text-muted">
+                              {change}
+                            </li>
+                          ))}
+                          {summary.changes.length > 4 ? (
+                            <li className="font-mono text-[11px] leading-5 text-text-muted">
+                              {copy.history.moreFields(summary.changes.length - 4)}
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                      <p className="mt-3 inline-flex items-center gap-1.5 font-mono text-[10px] leading-5 text-text-muted">
+                        <UserRound size={11} aria-hidden="true" />
+                        {actor}
+                      </p>
+                    </div>
+                    {canRestore && canEdit ? (
+                      <button
+                        type="button"
+                        className={buttonClass("secondary", "sm", "shrink-0")}
+                        onClick={() => setPendingRevert(entry)}
+                        disabled={!online || reverting}
+                      >
+                        <RotateCcw size={13} aria-hidden="true" />
+                        {copy.history.revert}
+                      </button>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+              {hasMore ? (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    className={buttonClass("secondary")}
+                    onClick={() => void loadMore()}
+                    disabled={loadingMore}
+                  >
+                    {loadingMore ? <Spinner /> : null}
+                    {copy.history.loadOlder}
+                  </button>
+                </div>
+              ) : null}
+            </ScrollBatchContainer>
+          )}
+        </>
       )}
+
+      {suggestModalOpen && groupId && userId ? (
+        <SuggestCorrectionModal
+          groupId={groupId}
+          groupLabel={activeGroup ? formatGroupFull(activeGroup) : copy.subjects.shared}
+          userId={userId}
+          onClose={() => setSuggestModalOpen(false)}
+          onSubmitted={async () => {
+            setActiveTab("suggestions");
+            await load(true);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(pendingRevert)}

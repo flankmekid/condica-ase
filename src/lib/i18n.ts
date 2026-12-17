@@ -188,6 +188,22 @@ export interface CopyBundle {
     heatmapLegendNoSheet: string;
     heatmapLegendUnlogged: string;
     heatmapLegendFuture: string;
+    recapButton: string;
+    recapTitle: string;
+    recapEyebrow: string;
+    recapPrivateNote: string;
+    recapAttended: string;
+    recapFullCombos: string;
+    recapBestStreak: string;
+    recapRecovered: string;
+    recapRequirementsMet: string;
+    recapRecordedAvg: string;
+    recapCreditsEarned: string;
+    recapBursaSecured: string;
+    recapCopySummary: string;
+    recapCopied: string;
+    recapStandout: string;
+    recapEmpty: string;
   };
   exams: {
     label: string;
@@ -276,6 +292,28 @@ export interface CopyBundle {
     moreFields: (count: number) => string;
     filterAll: string;
     searchPlaceholder: string;
+    tabChanges: string;
+    tabSuggestions: string;
+    suggestCorrection: string;
+    noSuggestionsTitle: string;
+    noSuggestionsDesc: string;
+    suggestionTypes: {
+      schedule_slot: string;
+      exam: string;
+      subject: string;
+      room: string;
+      duplicate: string;
+      other: string;
+    };
+    suggestionStatus: {
+      open: string;
+      resolved: string;
+      dismissed: string;
+    };
+    markResolved: string;
+    markDismissed: string;
+    withdrawSuggestion: string;
+    sourceLink: string;
     actions: Record<ChangeAction, string>;
     entities: Record<ChangeEntityType, string>;
   };
@@ -551,7 +589,23 @@ const HYBRID_COPY: CopyBundle = {
     heatmapLegendMissed: "Missed",
     heatmapLegendNoSheet: "No sheet",
     heatmapLegendUnlogged: "Unlogged",
-    heatmapLegendFuture: "Upcoming"
+    heatmapLegendFuture: "Upcoming",
+    recapButton: "Semester recap",
+    recapTitle: "Semester recap",
+    recapEyebrow: "private summary",
+    recapPrivateNote: "Private to your account. Nothing here is shared unless you copy it.",
+    recapAttended: "classes attended",
+    recapFullCombos: "full combos",
+    recapBestStreak: "longest streak",
+    recapRecovered: "recovered absences",
+    recapRequirementsMet: "requirements met",
+    recapRecordedAvg: "recorded ECTS avg",
+    recapCreditsEarned: "credits finalized",
+    recapBursaSecured: "bursă targets met",
+    recapCopySummary: "Copy text summary",
+    recapCopied: "Copied summary",
+    recapStandout: "Standout subjects",
+    recapEmpty: "Log attendance or grades during the semester to build your recap."
   },
   exams: {
     label: "exams",
@@ -640,6 +694,28 @@ const HYBRID_COPY: CopyBundle = {
     moreFields: (count) => `+${count} more ${count === 1 ? "field" : "fields"}`,
     filterAll: "All",
     searchPlaceholder: "Filter by subject, room, or member…",
+    tabChanges: "Change log",
+    tabSuggestions: "Suggestions",
+    suggestCorrection: "Suggest correction",
+    noSuggestionsTitle: "No correction suggestions yet.",
+    noSuggestionsDesc: "Students can flag room changes, wrong exam dates, or duplicate entries for editors to review.",
+    suggestionTypes: {
+      schedule_slot: "Timetable / room",
+      exam: "Exam date / details",
+      subject: "Subject / requirements",
+      room: "Room directory",
+      duplicate: "Duplicate entry",
+      other: "Other"
+    },
+    suggestionStatus: {
+      open: "open",
+      resolved: "resolved",
+      dismissed: "dismissed"
+    },
+    markResolved: "Resolve",
+    markDismissed: "Dismiss",
+    withdrawSuggestion: "Withdraw",
+    sourceLink: "Source",
     actions: {
       insert: "added",
       update: "updated",
@@ -994,7 +1070,23 @@ const RO_COPY: CopyBundle = {
     heatmapLegendMissed: "Absent",
     heatmapLegendNoSheet: "Fără foaie",
     heatmapLegendUnlogged: "Neînregistrat",
-    heatmapLegendFuture: "Viitor"
+    heatmapLegendFuture: "Viitor",
+    recapButton: "Rezumat semestru",
+    recapTitle: "Rezumat de semestru",
+    recapEyebrow: "raport privat",
+    recapPrivateNote: "Privat în contul tău. Nimic nu este public decât dacă alegi să copiezi textul.",
+    recapAttended: "ore frecventate",
+    recapFullCombos: "full combo-uri",
+    recapBestStreak: "cea mai lungă serie",
+    recapRecovered: "absențe recuperate",
+    recapRequirementsMet: "minime îndeplinite",
+    recapRecordedAvg: "medie reală ECTS",
+    recapCreditsEarned: "credite finalizate",
+    recapBursaSecured: "ținte bursă atinse",
+    recapCopySummary: "Copiază rezumatul",
+    recapCopied: "Rezumat copiat",
+    recapStandout: "Materii de top",
+    recapEmpty: "Înregistrează prezențe sau note pe parcursul semestrului pentru a genera rezumatul."
   },
   exams: {
     label: "sesiune",
@@ -1083,6 +1175,28 @@ const RO_COPY: CopyBundle = {
     moreFields: (count) => `+${count} ${count === 1 ? "câmp" : "câmpuri"} în plus`,
     filterAll: "Toate",
     searchPlaceholder: "Filtrează după materie, sală sau membru…",
+    tabChanges: "Istoric modificări",
+    tabSuggestions: "Sugestii",
+    suggestCorrection: "Propune o corecție",
+    noSuggestionsTitle: "Nicio sugestie de corecție încă.",
+    noSuggestionsDesc: "Studenții pot semnala schimbări de sală, date greșite de examen sau duplicate pentru ca editorii să le actualizeze.",
+    suggestionTypes: {
+      schedule_slot: "Orar / sală",
+      exam: "Dată / detalii examen",
+      subject: "Materie / cerințe",
+      room: "Director săli",
+      duplicate: "Intrare duplicată",
+      other: "Altele"
+    },
+    suggestionStatus: {
+      open: "deschisă",
+      resolved: "rezolvată",
+      dismissed: "respinsă"
+    },
+    markResolved: "Rezolvă",
+    markDismissed: "Respinge",
+    withdrawSuggestion: "Retrage",
+    sourceLink: "Sursă",
     actions: {
       insert: "adăugat",
       update: "actualizat",
