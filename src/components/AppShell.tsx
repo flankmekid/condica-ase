@@ -31,6 +31,7 @@ import { Drawer } from "@/components/Drawer";
 import { useGroup } from "@/components/GroupProvider";
 import { GroupSwitcherModal } from "@/components/GroupSwitcherModal";
 import { useI18n } from "@/components/LanguageProvider";
+import { MobileRouteFooterContext } from "@/components/MobileRouteFooter";
 import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { OnboardingView } from "@/components/OnboardingView";
@@ -127,6 +128,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [mobileRouteFooter, setMobileRouteFooter] = useState<HTMLDivElement | null>(null);
+  const isWeekRoute = pathname === "/week";
 
   useEffect(() => {
     try {
@@ -325,7 +328,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="min-h-dvh bg-bg text-text">
+    <div className={cn("min-h-dvh bg-bg text-text", isWeekRoute && "mobile-week-shell")}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
@@ -507,21 +510,21 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className={cn("transition-[padding-left] duration-150", sidebarCollapsed ? "lg:pl-[74px]" : "lg:pl-[232px]")}>
+      <div className={cn("transition-[padding-left] duration-150", sidebarCollapsed ? "lg:pl-[74px]" : "lg:pl-[232px]", isWeekRoute && "mobile-week-content")}>
         <header
-          className="sticky top-0 z-40 border-b border-border bg-bg px-4 sm:px-6 lg:hidden"
+          className="mobile-app-header sticky top-0 z-40 border-b border-border bg-bg px-4 sm:px-6 lg:hidden"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
         >
-          <div className="flex h-14 items-center justify-between gap-2">
+          <div className="mobile-app-header-row flex h-14 items-center justify-between gap-2">
             <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="apocrypha ase home">
-              <BrandMark size={27} knockout="var(--bg)" className="shrink-0" />
+              <BrandMark size={27} knockout="var(--bg)" className="mobile-brand-mark shrink-0" />
               <BrandWordmark primary="apocrypha" size="sm" />
             </Link>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setSwitcherOpen(true)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text"
+                className="mobile-group-switcher inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text"
                 aria-label={`Switch group. Current: ${fullGroupLabel}`}
                 aria-haspopup="dialog"
               >
@@ -556,9 +559,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <main
           id="main"
+          tabIndex={isWeekRoute ? -1 : undefined}
           className={cn(
             "mx-auto w-full px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10",
-            routeMaxWidthClass(pathname)
+            routeMaxWidthClass(pathname),
+            isWeekRoute && "mobile-week-main"
           )}
         >
           {groupLoading ? (
@@ -567,65 +572,67 @@ export function AppShell({ children }: { children: ReactNode }) {
             <OnboardingView />
           ) : (
             <div key={pathname} ref={routeRef}>
-              {children}
+              <MobileRouteFooterContext.Provider value={mobileRouteFooter}>
+                {children}
+              </MobileRouteFooterContext.Provider>
             </div>
           )}
         </main>
       </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface lg:hidden"
-        aria-label="Mobile navigation"
-      >
-        <div ref={mobileNavRef} className="relative mx-auto grid max-w-2xl grid-cols-5 pb-[env(safe-area-inset-bottom)]">
-          <span
-            ref={mobileBarRef}
-            className="pointer-events-none invisible absolute left-0 top-0 z-10 h-0.5 w-8 rounded-full bg-accent"
-            aria-hidden="true"
-          />
-          {MOBILE_TABS.map((item) => {
-            const active = isRouteActive(pathname, item.href) && !moreOpen;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors",
-                  active ? "text-text" : "text-text-muted hover:text-text"
-                )}
-              >
-                <span
-                  data-tab-slot-active={active ? "true" : "false"}
-                  className="pointer-events-none absolute top-0 h-0.5 w-8"
-                  aria-hidden="true"
-                />
-                <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
-                <span>{mobileLabelMap[item.href] ?? item.label}</span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            className={cn(
-              "relative flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors",
-              moreActive || moreOpen ? "text-text" : "text-text-muted hover:text-text"
-            )}
-            onClick={() => setMoreOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-          >
+      <div className={cn("fixed inset-x-0 bottom-0 z-50 bg-surface lg:hidden", isWeekRoute && "mobile-week-footer")}>
+        {isWeekRoute ? <div ref={setMobileRouteFooter} /> : null}
+        <nav className="mobile-global-nav border-t border-border bg-surface" aria-label="Mobile navigation">
+          <div ref={mobileNavRef} className="relative mx-auto grid max-w-2xl grid-cols-5 pb-[env(safe-area-inset-bottom)]">
             <span
-              data-tab-slot-active={moreActive || moreOpen ? "true" : "false"}
-              className="pointer-events-none absolute top-0 h-0.5 w-8"
+              ref={mobileBarRef}
+              className="pointer-events-none invisible absolute left-0 top-0 z-10 h-0.5 w-8 rounded-full bg-accent"
               aria-hidden="true"
             />
-            <Ellipsis size={20} strokeWidth={1.9} aria-hidden="true" />
-            <span>{copy.mobileTabs.more}</span>
-          </button>
-        </div>
-      </nav>
+            {MOBILE_TABS.map((item) => {
+              const active = isRouteActive(pathname, item.href) && !moreOpen;
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors",
+                    active ? "text-text" : "text-text-muted hover:text-text"
+                  )}
+                >
+                  <span
+                    data-tab-slot-active={active ? "true" : "false"}
+                    className="pointer-events-none absolute top-0 h-0.5 w-8"
+                    aria-hidden="true"
+                  />
+                  <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
+                  <span>{mobileLabelMap[item.href] ?? item.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              className={cn(
+                "relative flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors",
+                moreActive || moreOpen ? "text-text" : "text-text-muted hover:text-text"
+              )}
+              onClick={() => setMoreOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+            >
+              <span
+                data-tab-slot-active={moreActive || moreOpen ? "true" : "false"}
+                className="pointer-events-none absolute top-0 h-0.5 w-8"
+                aria-hidden="true"
+              />
+              <Ellipsis size={20} strokeWidth={1.9} aria-hidden="true" />
+              <span>{copy.mobileTabs.more}</span>
+            </button>
+          </div>
+        </nav>
+      </div>
 
       <Drawer open={moreOpen} onClose={() => setMoreOpen(false)} eyebrow={fullGroupLabel} title={copy.nav.more}>
         <button

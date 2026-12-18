@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "node scripts/start-standalone.mjs",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:week": "node --test scripts/test-week-navigation.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

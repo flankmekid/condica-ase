@@ -174,6 +174,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         ref={stackRef}
+        data-toast-stack
         className="pointer-events-none fixed inset-x-0 bottom-24 z-[90] flex flex-col items-center gap-2 px-4 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:items-end lg:px-0"
         aria-live="polite"
       >

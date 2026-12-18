@@ -31,6 +31,7 @@ import { useMotion } from "@/components/MotionProvider";
 import { useOnline } from "@/components/OfflineProvider";
 import { ExceptionModal } from "@/components/schedule/ExceptionModal";
 import { MakeupModal } from "@/components/schedule/MakeupModal";
+import { MobileWeekNavigator } from "@/components/schedule/MobileWeekNavigator";
 import { SlotModal } from "@/components/schedule/SlotModal";
 import { detectDuplicateExamIds, WeekTimetableGrid } from "@/components/schedule/WeekTimetableGrid";
 import { SuggestCorrectionModal } from "@/components/SuggestCorrectionModal";
@@ -80,7 +81,7 @@ import {
   formatWeekdayLong,
   formatWeekdayShort,
   isoDayOfWeek,
-  mondayOf,
+  resolveWeekSelection,
   timeInBucharest,
   timeToMinutes,
   todayInBucharest,
@@ -249,14 +250,7 @@ export default function WeekPage() {
   }, [load]);
 
   const today = now ? todayInBucharest(now) : "";
-  const weekStart = today ? addDays(mondayOf(today), weekOffset * 7) : "";
-  const weekEnd = weekStart ? addDays(weekStart, 6) : "";
-  const activeSelectedDayKey =
-    selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
-      ? selectedDay
-      : today >= weekStart && today <= weekEnd
-        ? today
-        : weekStart;
+  const { weekStart, weekEnd, activeSelectedDay } = resolveWeekSelection(today, weekOffset, selectedDay);
 
   useGSAP(
     () => {
@@ -323,7 +317,7 @@ export default function WeekPage() {
         }
       );
     },
-    { dependencies: [loading, context?.semester?.id, activeSelectedDayKey, weekOffset, reducedMotion] }
+    { dependencies: [loading, context?.semester?.id, activeSelectedDay, weekOffset, reducedMotion] }
   );
   const weekDates = useMemo(
     () => (weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : []),
@@ -439,12 +433,6 @@ export default function WeekPage() {
   }
 
   const semester = context.semester;
-  const activeSelectedDay =
-    selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
-      ? selectedDay
-      : today >= weekStart && today <= weekEnd
-        ? today
-        : weekStart;
   const vacationBreak = vacationBreakForWeek(weekStart, context.breaks);
   const weekNumber = weekNumberInSemester(semester.start_date, weekStart, context.breaks);
   const parity = weekParityForDate(semester, weekStart, context.breaks);
@@ -501,12 +489,20 @@ export default function WeekPage() {
   );
   const nowClock = now ? timeInBucharest(now) : "";
 
+  function resetMobileScheduleScroll() {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      const scrollRegion = mobileDayRef.current?.closest("main");
+      if (scrollRegion) scrollRegion.scrollTop = 0;
+    }
+  }
+
   function shiftWeek(step: number) {
     weekDirRef.current = step > 0 ? 1 : -1;
     dayDirRef.current = step > 0 ? 1 : -1;
     setWeekOffset((current) => current + step);
     setSelectedDay(null);
     setSelectedOccurrence(null);
+    resetMobileScheduleScroll();
   }
 
   function goToCurrentWeek() {
@@ -515,11 +511,13 @@ export default function WeekPage() {
     setWeekOffset(0);
     setSelectedDay(null);
     setSelectedOccurrence(null);
+    resetMobileScheduleScroll();
   }
 
   function selectMobileDay(date: string) {
     dayDirRef.current = date > activeSelectedDay ? 1 : date < activeSelectedDay ? -1 : 0;
     setSelectedDay(date);
+    resetMobileScheduleScroll();
   }
 
   function openOccurrence(occurrence: EffectiveOccurrence) {
@@ -762,46 +760,65 @@ export default function WeekPage() {
 
   return (
     <>
-      <PageHeader
-        index="02"
-        label={copy.week.label}
-        title={weekTitle}
-        description={`${formatWeekRange(weekStart, weekEnd, locale)} / ${semester.name}`}
-        compact
-        meta={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isVacation ? (
-              <>
-                <span className="tag tone-warn">{vacationWeekLabel.toLowerCase()}</span>
-                {vacationBreak ? <span className="tag tone-muted">{vacationBreak.label}</span> : null}
-              </>
-            ) : examSessionActive ? (
-              <span className="tag tone-exam">{copy.today.examSessionTag}</span>
-            ) : (
-              <>
-                <span className="tag tone-accent">
-                  {parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
-                </span>
-                {weekNumber >= 1 ? (
-                  <span className="tag tone-muted">
-                    {copy.today.weekWord} {weekNumber}
+      <div className="hidden lg:block">
+        <PageHeader
+          index="02"
+          label={copy.week.label}
+          title={weekTitle}
+          description={`${formatWeekRange(weekStart, weekEnd, locale)} / ${semester.name}`}
+          compact
+          meta={
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isVacation ? (
+                <>
+                  <span className="tag tone-warn">{vacationWeekLabel.toLowerCase()}</span>
+                  {vacationBreak ? <span className="tag tone-muted">{vacationBreak.label}</span> : null}
+                </>
+              ) : examSessionActive ? (
+                <span className="tag tone-exam">{copy.today.examSessionTag}</span>
+              ) : (
+                <>
+                  <span className="tag tone-accent">
+                    {parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
                   </span>
-                ) : null}
-              </>
-            )}
-          </div>
-        }
-      />
+                  {weekNumber >= 1 ? (
+                    <span className="tag tone-muted">
+                      {copy.today.weekWord} {weekNumber}
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </div>
+          }
+        />
+      </div>
+
+      <div className="mb-3 lg:hidden">
+        <div className="section-heading">
+          <span className="index">02</span>
+          <span>{copy.week.label}</span>
+        </div>
+        <h1 className="mt-1.5 text-2xl font-semibold leading-[1.08] tracking-[-0.035em] text-text">{weekTitle}</h1>
+      </div>
 
       {!online ? <p className="hint mb-3">Offline. Timetable edits are locked until the connection returns.</p> : null}
 
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <div className="flex items-center gap-1">
+      <div className="mb-3 flex items-center gap-1.5 lg:flex-wrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:hidden">
+          {isVacation ? (
+            vacationBreak ? <span className="tag tone-muted max-w-full whitespace-normal break-words">{vacationBreak.label}</span> : null
+          ) : examSessionActive ? (
+            <span className="tag tone-exam">{copy.today.examSessionTag}</span>
+          ) : (
+            <span className="tag tone-accent">{parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}</span>
+          )}
+        </div>
+        <div className="hidden items-center gap-1 lg:flex">
           <button
             type="button"
             className={buttonClass("secondary", "sm", "btn-icon")}
             onClick={() => shiftWeek(-1)}
-            aria-label="Previous week"
+            aria-label={copy.week.previousWeek}
           >
             <ChevronLeft size={17} aria-hidden="true" />
           </button>
@@ -817,12 +834,12 @@ export default function WeekPage() {
             type="button"
             className={buttonClass("secondary", "sm", "btn-icon")}
             onClick={() => shiftWeek(1)}
-            aria-label="Next week"
+            aria-label={copy.week.nextWeek}
           >
             <ChevronRight size={17} aria-hidden="true" />
           </button>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:shrink lg:flex-wrap">
           <div className="segmented hidden xl:inline-flex" role="group" aria-label="Week view mode">
             <button
               type="button"
@@ -846,13 +863,13 @@ export default function WeekPage() {
           <button
             type="button"
             className={cn(
-              buttonClass("secondary", "sm"),
+              buttonClass("secondary", "sm", "max-lg:min-h-11 max-lg:min-w-11"),
               showCancelled ? "border-accent bg-accent-soft text-text" : "text-text-muted"
             )}
             onClick={() => setShowCancelled((current) => !current)}
             aria-pressed={showCancelled}
-            aria-label="Show cancelled sessions"
-            title="Show cancelled sessions"
+            aria-label={copy.week.showCancelled}
+            title={copy.week.showCancelled}
           >
             <Eye size={15} aria-hidden="true" />
             <span className="hidden sm:inline">{copy.week.showCancelled}</span>
@@ -860,7 +877,7 @@ export default function WeekPage() {
           <div ref={addMenuRef} className="relative">
             <button
               type="button"
-              className={buttonClass("primary", "sm")}
+              className={buttonClass("primary", "sm", "max-lg:min-h-11")}
               onClick={() => setAddMenuOpen((current) => !current)}
               disabled={!canMutate}
               aria-haspopup="menu"
@@ -999,7 +1016,7 @@ export default function WeekPage() {
       </div>
 
       <div className="xl:hidden">
-        <div className="mb-3 grid grid-cols-7 gap-1.5">
+        <div className="mb-3 hidden grid-cols-7 gap-1.5 lg:grid">
           {weekDates.map((date) => {
             const isSelected = date === activeSelectedDay;
             const isToday = date === today;
@@ -1039,11 +1056,11 @@ export default function WeekPage() {
           })}
         </div>
 
-        <section ref={mobileDayRef} className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay)}>
+        <section ref={mobileDayRef} id="week-day-schedule" className="panel overflow-hidden" aria-label={formatDateLong(activeSelectedDay, locale)}>
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div className="min-w-0">
-              <p className="eyebrow">{formatWeekdayLong(activeSelectedDay, locale)}</p>
-              <p className="mt-1 text-sm font-medium leading-5 text-text">{formatDateLong(activeSelectedDay, locale)}</p>
+              <p className="eyebrow hidden lg:block">{formatWeekdayLong(activeSelectedDay, locale)}</p>
+              <h2 className="text-sm font-medium leading-5 text-text lg:mt-1" aria-live="polite" aria-atomic="true">{formatDateLong(activeSelectedDay, locale)}</h2>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               {activeDayFc ? (
@@ -1076,6 +1093,20 @@ export default function WeekPage() {
           </div>
         </section>
       </div>
+
+      <MobileWeekNavigator
+        days={weekDates.map((date) => ({
+          date,
+          classes: (occurrencesByDate.get(date) ?? []).filter((occurrence) => !occurrence.isCancelled).length,
+          exams: examsByDate.get(date)?.length ?? 0,
+          fullCombo: dayCombos.get(date)?.dayFc ?? false
+        }))}
+        today={today}
+        selectedDay={activeSelectedDay}
+        onShiftWeek={shiftWeek}
+        onCurrentWeek={goToCurrentWeek}
+        onSelectDay={selectMobileDay}
+      />
 
       {selected ? (
         <Drawer

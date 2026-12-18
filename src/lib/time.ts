@@ -153,6 +153,19 @@ export function weekDatesFrom(value: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
+/** Preserve an in-range day; otherwise show today, or Monday in other weeks. */
+export function resolveWeekSelection(today: string, weekOffset: number, selectedDay: string | null) {
+  if (!today) return { weekStart: "", weekEnd: "", activeSelectedDay: "" };
+  const weekStart = addDays(mondayOf(today), weekOffset * 7);
+  const weekEnd = addDays(weekStart, 6);
+  const activeSelectedDay = selectedDay && selectedDay >= weekStart && selectedDay <= weekEnd
+    ? selectedDay
+    : today >= weekStart && today <= weekEnd
+      ? today
+      : weekStart;
+  return { weekStart, weekEnd, activeSelectedDay };
+}
+
 export function isDateInRange(value: string, start: string, end: string): boolean {
   return value >= start && value <= end;
 }

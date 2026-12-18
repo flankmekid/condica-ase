@@ -66,3 +66,21 @@ Comprehensive evolution of Apocrypha's editorial, academic, arcade, and collabor
 - [ ] Apply `supabase/migrations/0006_correction_suggestions.sql` to your Supabase database to activate live persistence for the Suggest Correction workflow.
 - [ ] Evaluate whether editors need a distinct "unconfigured" vs "explicit zero" attendance minimum (current schema uses `0` as default).
 - [ ] Capture updated desktop and mobile screenshots in `docs/screenshots/` after authenticating with live seed data.
+
+## Mobile Week - Thumb-first navigation
+
+- [x] Moved the week arrows, localized date range, current-week reset and seven-day selector into a route-owned two-row footer immediately above the mobile app navigation (below 1024px). Kept the existing medium-width day selector and desktop timetable/agenda controls in place.
+- [x] Made the Week schedule a flex-sized scroll region inside the mobile shell, rather than estimating footer heights with fixed-position offsets. The global navigation remains responsible for the bottom safe-area inset, and short viewports use a more compact header and navigation.
+- [x] Removed repeated week/date metadata from the mobile header while retaining week context, parity/break/session status, cancelled-session visibility and existing Add permissions. The date selector shows distinct selected/current-day states and class, exam and Full Combo indicators; it supports Tab/Enter, arrow keys and Home/End.
+- [x] Preserved the existing academic calendar, semester parity and week-selection semantics. `npm run test:week` covers current-day defaults, selected days, previous/next weeks, returning to the current week, year boundaries, vacation weeks and semester boundaries.
+
+### Visual acceptance checklist (manual browser/device verification still needed)
+
+An isolated fixture server compiled and returned HTTP 200, but the available browser could not reach its port and the installed headless browser failed to start. Consequently no before/after screenshots or live mobile viewport checks were captured in that environment.
+
+- [ ] Inspect Week at 320, 360, 375, 390, 414 and 430px, including a short viewport (e.g. 320x480) and mobile landscape. Check for clipped dates, long break names, horizontal overflow, and 44px touch targets.
+- [ ] Scroll a busy day through its final card; verify the footer remains stationary and the final card can be fully viewed. Select another day from the footer while scrolled down, use both week arrows, and return to today using This week.
+- [ ] Verify exam and Full Combo indicators, cancelled-session toggling, every locale, light/dark themes, and the difference between today and the selected date.
+- [ ] Open the Add menu, a slot/exam drawer and a form with a mobile keyboard. Confirm overlays are above the footer, the schedule doesn't scroll behind an open dialog, and focus returns to the trigger.
+- [ ] On an installed PWA and mobile browser, verify the top/bottom safe areas with browser chrome expanded and collapsed; compare the compact short-height layout.
+- [ ] On desktop (including 1024–1279px), verify the prior week toolbar/day selector and timetable/agenda view remain unchanged; confirm other routes have no temporal footer. Capture before/after screenshots in `docs/screenshots/` using authenticated sample data.

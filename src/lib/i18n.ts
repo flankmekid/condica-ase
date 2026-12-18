@@ -117,6 +117,10 @@ export interface CopyBundle {
   week: {
     label: string;
     thisWeek: string;
+    previousWeek: string;
+    nextWeek: string;
+    temporalNavigation: string;
+    selectDay: string;
     showCancelled: string;
     addMakeup: string;
     addSlot: string;
@@ -510,6 +514,10 @@ const HYBRID_COPY: CopyBundle = {
   week: {
     label: "week",
     thisWeek: "This week",
+    previousWeek: "Previous week",
+    nextWeek: "Next week",
+    temporalNavigation: "Week navigation",
+    selectDay: "Select day",
     showCancelled: "Show cancelled",
     addMakeup: "Add make-up",
     addSlot: "Add recurring slot",
@@ -991,6 +999,10 @@ const RO_COPY: CopyBundle = {
   week: {
     label: "săptămână",
     thisWeek: "Săptămâna curentă",
+    previousWeek: "Săptămâna anterioară",
+    nextWeek: "Săptămâna următoare",
+    temporalNavigation: "Navigare săptămânală",
+    selectDay: "Alege ziua",
     showCancelled: "Arată anulate",
     addMakeup: "Adaugă recuperare",
     addSlot: "Adaugă oră recurentă",
