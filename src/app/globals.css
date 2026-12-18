@@ -800,22 +800,65 @@ html[data-motion="reduced"] *::after {
   }
 }
 
+@media (max-width: 1023px) {
+  main, [role="dialog"] {
+    overflow-wrap: anywhere;
+  }
+
+  main:not(.mobile-week-main) {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  html {
+    scroll-padding-block: calc(4rem + env(safe-area-inset-top)) calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  .btn, .btn-sm, .chip, .mobile-group-switcher, [role="menuitem"] {
+    min-height: 2.75rem;
+  }
+
+  .btn, .tag, .chip {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .grid-cols-3 > .chip {
+    min-width: 0;
+    padding-inline: 0.25rem;
+    font-size: 0.75rem;
+  }
+
+  [role="dialog"] > .overflow-y-auto {
+    overscroll-behavior: contain;
+    scroll-padding-block: 1rem;
+  }
+
+  .mobile-app-header-row > a {
+    min-height: 2.75rem;
+    overflow: hidden;
+  }
+
+  .mobile-app-header-row > a > span {
+    overflow: hidden;
+  }
+}
+
 @media (max-width: 374px) {
-  .mobile-week-shell .mobile-app-header {
+  .mobile-app-header {
     padding-left: max(0.5rem, env(safe-area-inset-left));
     padding-right: max(0.5rem, env(safe-area-inset-right));
   }
 
-  .mobile-week-shell .mobile-brand-mark {
+  .mobile-brand-mark {
     display: none;
   }
 
-  .mobile-week-shell .mobile-group-switcher {
+  .mobile-group-switcher {
     max-width: 6rem;
     padding-inline: 0.375rem;
   }
 
-  .mobile-week-shell .mobile-group-switcher > span {
+  .mobile-group-switcher > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

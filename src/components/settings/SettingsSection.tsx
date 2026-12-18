@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 export function SettingsSection({
+  id,
   icon: Icon,
   title,
   description,
   children,
   className
 }: {
+  id?: string;
   icon: LucideIcon;
   title: string;
   description?: string;
@@ -15,7 +17,7 @@ export function SettingsSection({
   className?: string;
 }) {
   return (
-    <section className={`panel p-5 sm:p-6 ${className ?? ""}`}>
+    <section id={id} className={`panel p-4 lg:p-6 ${className ?? ""}`}>
       <div className="flex items-start gap-3">
         <span className="tone-accent flex h-9 w-9 shrink-0 items-center justify-center rounded-md border">
           <Icon size={17} aria-hidden="true" />

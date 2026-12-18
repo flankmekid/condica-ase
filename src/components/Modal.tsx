@@ -196,7 +196,7 @@ export function Modal({
             width
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-4 sm:px-5">
             <div className="min-w-0">
               <h2 id={titleId} className="text-lg font-semibold tracking-[-0.02em] text-text">
                 {title}
@@ -214,14 +214,14 @@ export function Modal({
             </button>
           </div>
           <div
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-5"
+            className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
             style={footer ? undefined : { paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
           >
             {children}
           </div>
           {footer ? (
             <div
-              className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-5 py-4"
+              className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-4 py-4 sm:px-5"
               style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
             >
               {footer}

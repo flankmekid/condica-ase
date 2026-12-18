@@ -197,6 +197,29 @@ function MyGradeModal({
   );
 }
 
+function ExamNote({ text }: { text: string }) {
+  const { mode } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const long = text.length > 150 || text.split("\n").length > 3;
+  return (
+    <div className="mt-2 border-l border-exam-border pl-3 text-sm leading-6 text-text-secondary">
+      <p className={cn("whitespace-pre-line lg:whitespace-normal", long && !expanded && "max-lg:line-clamp-3")}>
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          className="min-h-11 text-xs font-medium text-accent-ink lg:hidden"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}
+        >
+          {mode === "ro" ? (expanded ? "Mai puțin" : "Mai mult") : (expanded ? "Show less" : "Show more")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ExamActionMenu({
   subjectName,
   online,
@@ -238,7 +261,7 @@ function ExamActionMenu({
   }, [open]);
 
   return (
-    <div ref={menuRef} className="relative sm:hidden">
+    <div ref={menuRef} className="relative lg:hidden">
       <button
         type="button"
         className={buttonClass("ghost", "sm", "btn-icon")}
@@ -253,12 +276,12 @@ function ExamActionMenu({
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-full z-40 mt-1 w-40 rounded-lg border border-border bg-surface p-1 shadow-lg"
+          className="absolute right-0 bottom-full z-40 mb-1 w-40 rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           <button
             type="button"
             role="menuitem"
-            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text"
             onClick={() => {
               setOpen(false);
               onEdit();
@@ -270,7 +293,7 @@ function ExamActionMenu({
           <button
             type="button"
             role="menuitem"
-            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-status-danger-ink hover:bg-surface-hover"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-medium text-status-danger-ink hover:bg-surface-hover"
             onClick={() => {
               setOpen(false);
               onRemove();
@@ -558,6 +581,24 @@ export default function ExamsPage() {
     const hasBodyDetails = hasRoomDetails || Boolean(entry.exam.notes);
     const canModifyExam = canEdit || entry.subject.is_personal;
 
+    const countdown = isPast ? (
+      <span className="meta">
+        {entry.days === 0 ? copy.exams.today : `${Math.abs(entry.days)} ${Math.abs(entry.days) === 1 ? copy.exams.dayAgo : copy.exams.daysAgo}`}
+      </span>
+    ) : (
+      <span
+        className={cn(
+          "tag",
+          entry.days <= 2 ? "tone-danger" : entry.days <= 7 ? "tone-warn" : "tone-exam"
+        )}
+      >
+        {entry.days === 0
+          ? copy.exams.today
+          : entry.days === 1
+            ? copy.exams.tomorrow
+            : copy.exams.inDays(entry.days)}
+      </span>
+    );
     const isUrgent = !isPast && entry.days <= 2;
     const isSoon = !isPast && entry.days > 2 && entry.days <= 7;
 
@@ -579,8 +620,8 @@ export default function ExamsPage() {
               }
         }
       >
-        <div className="flex gap-3.5 sm:gap-5">
-          <div className="w-[54px] shrink-0 text-right font-mono tabular-nums sm:w-[64px]">
+        <div className="lg:flex lg:gap-5">
+          <div className="hidden w-[64px] shrink-0 text-right font-mono tabular-nums lg:block">
             {isPast ? (
                 <>
                   <p className="text-lg font-semibold leading-none text-text-muted">
@@ -604,10 +645,13 @@ export default function ExamsPage() {
               </>
             )}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col lg:block">
+            <div className="contents lg:flex lg:items-start lg:justify-between lg:gap-2">
               <div className="min-w-0 flex-1">
-                <span className="tag tag-square tone-exam">{fmtTag(entry.exam)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 lg:contents">
+                  <span className="tag tag-square tone-exam">{fmtTag(entry.exam)}</span>
+                  <div className="lg:hidden">{countdown}</div>
+                </div>
                 <div className="mt-2 flex items-center gap-2">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -627,7 +671,7 @@ export default function ExamsPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedRoomId(room.id)}
-                      className="inline-flex items-center gap-1 rounded px-1 font-mono font-semibold text-accent-ink hover:bg-surface-hover"
+                      className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded px-1 font-mono lg:min-h-0 lg:min-w-0 font-semibold text-accent-ink hover:bg-surface-hover"
                       aria-haspopup="dialog"
                     >
                       <MapPin size={11} aria-hidden="true" />
@@ -662,13 +706,13 @@ export default function ExamsPage() {
                   {minNotMetLabel ? <span className="tag tone-danger">{minNotMetLabel}</span> : null}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="order-2 mt-3 flex shrink-0 flex-wrap items-center justify-end gap-1 lg:mt-0 lg:flex-nowrap">
                 <button
                   type="button"
-                  className={buttonClass("secondary", "sm")}
+                  className={buttonClass("secondary", "sm", "mr-auto lg:mr-0")}
                   onClick={() => setGradeTarget(entry)}
                   disabled={!online}
-                  aria-label={`Set my grade for ${entry.subject.name}`}
+                  aria-label={`${copy.exams.myGrade} · ${entry.subject.name}`}
                 >
                   <Award size={13} aria-hidden="true" />
                   <span className="tabular-nums">
@@ -694,7 +738,7 @@ export default function ExamsPage() {
                 ) : null}
                 {canModifyExam ? (
                   <>
-                    <div className="hidden items-center gap-1 sm:flex">
+                    <div className="hidden items-center gap-1 lg:flex">
                       <button
                         type="button"
                         className={buttonClass("ghost", "sm", "btn-icon")}
@@ -728,7 +772,7 @@ export default function ExamsPage() {
             </div>
 
             {hasBodyDetails ? (
-              <div className="mt-4 border-t border-exam-border pt-3.5 text-sm leading-6 text-text-secondary">
+              <div className="mt-3 border-t border-exam-border pt-3 lg:mt-4 lg:pt-3.5 text-sm leading-6 text-text-secondary">
                 {room && (room.building || room.floor || room.address) ? (
                   <p>
                     {[room.building, room.floor ? `${copy.exams.floor} ${room.floor}` : null, room.address]
@@ -737,28 +781,13 @@ export default function ExamsPage() {
                   </p>
                 ) : null}
                 {room?.notes ? <p className="mt-1 text-xs leading-5 text-text-muted">{room.notes}</p> : null}
-                {entry.exam.notes ? (
-                  <p className="mt-2 border-l border-exam-border pl-3 text-sm leading-6 text-text-secondary">
-                    {entry.exam.notes}
-                  </p>
-                ) : null}
+                {entry.exam.notes ? <ExamNote text={entry.exam.notes} /> : null}
               </div>
             ) : null}
 
             {!isPast ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span
-                  className={cn(
-                    "tag",
-                    entry.days <= 2 ? "tone-danger" : entry.days <= 7 ? "tone-warn" : "tone-exam"
-                  )}
-                >
-                  {entry.days === 0
-                    ? copy.exams.today
-                    : entry.days === 1
-                      ? copy.exams.tomorrow
-                      : copy.exams.inDays(entry.days)}
-                </span>
+              <div className="order-3 mt-2 flex flex-wrap items-center gap-2 lg:mt-3">
+                <div className="hidden lg:contents">{countdown}</div>
                 <span className="meta">
                   {copy.exams.updated} {formatTimestamp(entry.exam.updated_at, undefined, locale)}
                 </span>

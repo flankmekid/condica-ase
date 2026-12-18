@@ -164,7 +164,7 @@ export function GradeCalculatorDrawer({
     <Drawer open onClose={onClose} eyebrow={copy.calculator.eyebrow} title={copy.calculator.title}>
       <div className="space-y-4">
         <section className="rounded-lg border border-border bg-bg p-4">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
             <div>
               <p className="eyebrow inline-flex items-center gap-1.5">
                 <Lock size={11} aria-hidden="true" />
@@ -214,7 +214,7 @@ export function GradeCalculatorDrawer({
               const simulatedPct = Math.min(100 - bankedPct, Math.max(0, (simulatedPoints / 10) * 100));
               return (
                 <section key={row.subject.id} className="rounded-lg border border-border bg-surface p-4">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
@@ -299,11 +299,12 @@ export function GradeCalculatorDrawer({
                         key={`${row.subject.id}:${row.subject.bursa_target}:${row.subject.bursa_enabled}`}
                         type="number"
                         inputMode="decimal"
+                        enterKeyHint="done"
                         min={0}
                         max={10}
                         step={0.01}
                         defaultValue={Number(row.subject.bursa_target).toFixed(2)}
-                        className="input w-20 shrink-0 px-2 text-right font-mono tabular-nums"
+                        className="input w-24 shrink-0 scroll-m-4 sm:w-20 px-2 text-right font-mono tabular-nums"
                         disabled={!online || !row.subject.bursa_enabled || busy}
                         onBlur={(event) => {
                           const input = event.currentTarget;
@@ -328,7 +329,7 @@ export function GradeCalculatorDrawer({
                       {recorded.map((exam) => (
                         <div
                           key={exam.id}
-                          className="flex items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2"
+                          className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap rounded-md border border-border bg-bg px-3 py-2"
                         >
                           <div className="flex items-center gap-2">
                             <span className="tag tone-safe py-0 text-[10px]">{copy.calculator.recordedTag}</span>
@@ -354,7 +355,7 @@ export function GradeCalculatorDrawer({
                         const value = simulations[exam.id] ?? 5;
                         if (exam.weight === null) {
                           return (
-                            <div key={exam.id} className="flex items-center justify-between gap-2 rounded-md border border-dashed border-border px-3 py-2">
+                            <div key={exam.id} className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap rounded-md border border-dashed border-border px-3 py-2">
                               <span className="font-mono text-[11px] leading-5 text-text-muted">
                                 {fmtTag(exam)}
                               </span>
@@ -364,7 +365,7 @@ export function GradeCalculatorDrawer({
                         }
                         return (
                           <div key={exam.id} className="rounded-md border border-dashed border-accent/45 bg-bg/60 p-3">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
                               <div className="flex items-center gap-2">
                                 <span className="tag tone-accent py-0 text-[10px]">{copy.calculator.simulatedTag}</span>
                                 <span className="font-mono text-[11px] leading-5 text-text-secondary">
@@ -383,18 +384,19 @@ export function GradeCalculatorDrawer({
                                 step={0.1}
                                 value={value}
                                 onChange={(event) => updateSimulation(exam.id, Number(event.target.value))}
-                                className="h-2 w-full cursor-pointer accent-accent"
+                                className="h-11 min-w-0 flex-1 cursor-pointer sm:h-2 accent-accent"
                                 aria-label={`Simulated grade for ${fmtTag(exam)}`}
                               />
                               <input
                                 type="number"
                                 inputMode="decimal"
+                                enterKeyHint="done"
                                 min={0}
                                 max={10}
                                 step={0.01}
                                 value={value}
                                 onChange={(event) => updateSimulation(exam.id, Number(event.target.value))}
-                                className="input w-20 shrink-0 px-2 text-right font-mono tabular-nums"
+                                className="input w-24 shrink-0 scroll-m-4 sm:w-20 px-2 text-right font-mono tabular-nums"
                                 aria-label={`Simulated grade input for ${fmtTag(exam)}`}
                               />
                             </div>

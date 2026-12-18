@@ -261,7 +261,7 @@ export function SettingsProfile() {
         )}
       </SettingsSection>
 
-      <SettingsSection icon={SunMoon} title={copy.settings.appearanceTitle}>
+      <SettingsSection icon={SunMoon} id="appearance" title={copy.settings.appearanceTitle}>
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Theme">
           <button
             type="button"

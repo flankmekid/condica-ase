@@ -668,7 +668,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-bg text-text-muted">
                   <Icon size={17} aria-hidden="true" />
                 </span>
-                <span className="flex-1 text-sm font-medium">{navLabelMap[item.href] ?? item.label}</span>
+                <span className="min-w-0 flex-1 text-sm font-medium">{navLabelMap[item.href] ?? item.label}</span>
                 <span className="font-mono text-[10px] text-text-muted">{item.index}</span>
               </Link>
             );
@@ -688,7 +688,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => setShowEmail((current) => !current)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text"
                 aria-label={showEmail ? copy.nav.hideEmail : copy.nav.showEmail}
               >
                 {showEmail ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}

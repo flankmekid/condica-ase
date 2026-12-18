@@ -499,7 +499,7 @@ export function SettingsSemester() {
 
   return (
     <>
-      <SettingsSection icon={CalendarRange} title={copy.settings.semesterTitle}>
+      <SettingsSection icon={CalendarRange} id="semester" title={copy.settings.semesterTitle}>
         {loading ? (
           <div className="space-y-3">
             <div className="skeleton h-28 w-full" />

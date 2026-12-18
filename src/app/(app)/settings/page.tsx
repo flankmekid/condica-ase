@@ -14,7 +14,14 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader index="08" label={copy.settings.label} title={copy.settings.title} />
-      <div className="space-y-4">
+      <nav aria-label={copy.settings.title} className="mb-3 grid grid-cols-2 gap-2 lg:hidden">
+        {(["appearance", "semester", "reminders", "install"] as const).map(section => (
+          <a key={section} href={`#${section}`} className="btn btn-secondary btn-sm">
+            {copy.settings[`${section}Title`]}
+          </a>
+        ))}
+      </nav>
+      <div className="space-y-3 lg:space-y-4">
         <SettingsProfile />
         <SettingsGroup />
         <SettingsSemester />

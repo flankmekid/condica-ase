@@ -9,7 +9,7 @@ export function SettingsInstall() {
   const isRo = mode === "ro";
 
   return (
-    <SettingsSection icon={Smartphone} title={copy.settings.installTitle} description={copy.settings.installSubtitle}>
+    <SettingsSection icon={Smartphone} id="install" title={copy.settings.installTitle} description={copy.settings.installSubtitle}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="panel-quiet p-4">
           <p className="eyebrow">iphone / ipad</p>

@@ -124,7 +124,7 @@ export function AttendanceCard({
 
   return (
     <article
-      className="panel flex flex-col p-4 sm:p-5"
+      className="panel flex min-w-0 flex-col p-4 sm:p-5"
       style={subjectColor ? { borderLeftColor: subjectColor, borderLeftWidth: 3 } : undefined}
     >
       {subjectName ? (
@@ -158,7 +158,7 @@ export function AttendanceCard({
       </div>
       {summary.requiredCount > 0 && (
         <div
-          className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+          className="mt-2 h-2 overflow-hidden lg:h-1.5 rounded-full bg-surface-hover"
           role="progressbar"
           aria-label={`${displayName} · ${copy.attendance.attendedRequired}`}
           aria-valuemin={0}
@@ -210,7 +210,7 @@ export function AttendanceCard({
           {copy.attendance.logGuestMakeup}
         </button>
 
-        <div ref={adjustRef} className="relative">
+        <div ref={adjustRef} className="relative ml-auto lg:ml-0">
           <button
             type="button"
             className={cn(
@@ -230,7 +230,7 @@ export function AttendanceCard({
             <div
               role="dialog"
               aria-label={`${displayName} manual catch-up`}
-              className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-border bg-surface p-3 shadow-lg"
+              className="absolute bottom-full right-0 z-40 mb-1.5 w-60 max-w-[calc(100vw-4.5rem)] lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1.5 rounded-lg border border-border bg-surface p-3 shadow-lg"
             >
               <p className="eyebrow">{copy.attendance.catchUp}</p>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -266,7 +266,7 @@ export function AttendanceCard({
       <div className="mt-3 border-t border-border pt-2.5">
         <button
           type="button"
-          className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-1 text-left text-sm font-medium text-text-secondary transition-colors hover:text-text"
+          className="flex min-h-11 w-full lg:min-h-10 items-center justify-between gap-3 rounded-md px-1 text-left text-sm font-medium text-text-secondary transition-colors hover:text-text"
           onClick={onToggle}
           aria-expanded={expanded}
         >
@@ -293,7 +293,7 @@ export function AttendanceCard({
                 const proofBusy = proofLoadingId === log.id;
                 return (
                   <div key={log.id} className="rounded-md border border-border bg-bg p-3">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col gap-1 lg:flex-row lg:items-start lg:justify-between lg:gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-mono text-[11px] leading-5 text-text-secondary">
@@ -316,7 +316,7 @@ export function AttendanceCard({
                           <p className="mt-1.5 text-xs leading-5 text-text-secondary">{log.note}</p>
                         ) : null}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center justify-end gap-1">
                         {log.proof_path ? (
                           <button
                             type="button"

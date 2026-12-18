@@ -267,7 +267,7 @@ function RoomLocation({ room, fallback, onOpen }: {
   return (
     <button
       type="button"
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 font-mono text-sm font-semibold text-accent-ink hover:bg-surface-hover"
+      className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 font-mono text-sm font-semibold text-accent-ink hover:bg-surface-hover"
       onClick={() => onOpen(room)}
       aria-haspopup="dialog"
       aria-label={`${copy.rooms.roomOne} ${room.code}`}
@@ -335,14 +335,14 @@ function OccurrenceCard({
   const content = (
     <div className="p-4 sm:p-5">
       {highlight && <p className="mb-2 text-sm font-semibold text-accent-ink">{highlight}</p>}
-      <div className="flex gap-3.5 sm:gap-4">
-        <div className="w-[54px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 lg:flex lg:items-start lg:gap-4">
+        <div className="flex items-baseline gap-1 font-mono tabular-nums lg:block lg:w-[66px] lg:shrink-0">
           <p className="text-base font-semibold leading-none text-text">{occurrence.startTime}</p>
-          <p className="mt-2 text-sm leading-none text-text-muted">{occurrence.endTime}</p>
+          <p className="text-sm leading-none text-text-muted lg:mt-2"><span className="lg:hidden">– </span>{occurrence.endTime}</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-2.5">
-            <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-lg:contents">
+          <div className="flex flex-wrap items-start justify-between gap-x-2.5 max-lg:contents">
+            <div className="col-span-full row-start-2 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
                   {occurrence.subjectName}
@@ -351,15 +351,20 @@ function OccurrenceCard({
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-text-muted">
                 <span>{componentName}</span>
-                <MetaSlash />
-                <span>{occurrence.parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}</span>
+                {occurrence.professorName && occurrence.professorName.toLowerCase() !== componentName.toLowerCase() && (
+                  <span className="lg:hidden">· {occurrence.professorName}</span>
+                )}
+                <span className="hidden lg:contents">
+                  <MetaSlash />
+                  <span>{occurrence.parity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}</span>
+                </span>
               </div>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">
+            <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2.5 lg:shrink-0">
               {occurrence.professorName &&
               occurrence.professorName.toLowerCase() !== componentName.toLowerCase() ? (
                 <span
-                  className="max-w-[160px] truncate font-mono text-[11px] leading-4 text-text-muted"
+                  className="hidden max-w-[160px] truncate lg:block font-mono text-[11px] leading-4 text-text-muted"
                   title={occurrence.professorName}
                 >
                   {occurrence.professorName}
@@ -370,7 +375,7 @@ function OccurrenceCard({
           </div>
 
           {occurrence.exceptionType || occurrence.isPersonalException ? (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <div className="col-span-full mt-2 flex flex-wrap items-center gap-1.5">
               {occurrence.exceptionType ? (
                 <span className={cn("tag", exceptionClass)}>{copy.exceptionType[occurrence.exceptionType]}</span>
               ) : null}
@@ -379,13 +384,13 @@ function OccurrenceCard({
           ) : null}
 
           {occurrence.exceptionReason ? (
-            <p className="mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
+            <p className="col-span-full mt-3 border-l border-border pl-3 text-xs leading-5 text-text-muted">
               {occurrence.exceptionReason}
             </p>
           ) : null}
 
           {occurrence.isCancelled ? (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="col-span-full mt-4 flex flex-wrap items-center gap-3">
               <span className="meta">{copy.today.cancelledLog}</span>
               <Link
                 href={`/week`}
@@ -396,14 +401,14 @@ function OccurrenceCard({
               </Link>
             </div>
           ) : (
-            <div className="mt-4 space-y-2">
+            <div className="col-span-full lg:mt-4 lg:space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-text-secondary">
-                  {finished && !currentStatus ? copy.today.notLogged : copy.today.logLabel}
+                  {finished && !currentStatus ? copy.today.notLogged : <span className="hidden lg:inline">{copy.today.logLabel}</span>}
                 </span>
                 <Link
                   href={`/log?component=${occurrence.componentId}&date=${today}`}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 lg:min-h-8 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
                 >
                   <NotebookPen size={13} aria-hidden="true" />
                   {copy.today.noteProof}
@@ -420,7 +425,7 @@ function OccurrenceCard({
                       key={option.status}
                       type="button"
                       className={cn(
-                        "chip min-h-11 w-full rounded-md px-2 text-xs whitespace-nowrap",
+                        "chip min-h-11 w-full rounded-md px-2 text-xs lg:whitespace-nowrap",
                         isActive ? option.activeClass : ""
                       )}
                       onClick={() => {
@@ -467,7 +472,7 @@ function OccurrenceCard({
         <details className="group">
           <summary ref={summaryRef} className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-surface-hover focus-visible:outline-offset-[-3px]">
             <span className="font-mono text-sm tabular-nums text-text-muted">{occurrence.startTime}</span>
-            <span className="min-w-0 flex-1 text-sm font-semibold">{occurrence.subjectName} · {componentName}</span>
+            <span className="min-w-0 flex-1 basis-32 text-sm font-semibold lg:basis-0">{occurrence.subjectName} · {componentName}</span>
             <span className={cn("tag", ATTENDANCE_STATUS_CLASS[currentStatus])}>{copy.attendanceStatus[currentStatus]}</span>
             <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
           </summary>
@@ -500,14 +505,14 @@ function TodayExamCard({ entry, highlight, onRoomOpen }: {
   return (
     <article data-today-card className="exam-card relative overflow-hidden p-4 sm:p-5">
       {highlight && <p className="mb-2 text-sm font-semibold text-exam-ink">{highlight}</p>}
-      <div className="flex gap-3.5 sm:gap-4">
-        <div className="w-[54px] shrink-0 font-mono tabular-nums sm:w-[66px]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 lg:flex lg:items-start lg:gap-4">
+        <div className="flex items-baseline gap-1 font-mono tabular-nums lg:block lg:w-[66px] lg:shrink-0">
           <p className="text-base font-semibold leading-none text-text">{entry.time}</p>
-          <p className="mt-2 text-xs leading-none text-exam-ink">{copy.today.examOne}</p>
+          <p className="text-xs leading-none text-exam-ink lg:mt-2">{copy.today.examOne}</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-lg:contents">
+          <div className="flex items-start justify-between gap-2.5 max-lg:contents">
+            <div className="col-span-full row-start-2 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.025em] text-text">
                   {entry.subject.name}
@@ -515,14 +520,16 @@ function TodayExamCard({ entry, highlight, onRoomOpen }: {
                 <span className="tag tag-square tone-exam">{fmtTag(entry.exam)}</span>
               </div>
             </div>
-            <RoomLocation room={entry.room} fallback={copy.exams.roomTbd} onOpen={onRoomOpen} />
+            <div className="col-start-2 row-start-1 justify-self-end lg:contents">
+              <RoomLocation room={entry.room} fallback={copy.exams.roomTbd} onOpen={onRoomOpen} />
+            </div>
           </div>
           {entry.exam.notes ? (
-            <p className="mt-3 border-l border-exam-border pl-3 text-xs leading-5 text-text-secondary">
+            <p className="col-span-full mt-1 border-l border-exam-border lg:mt-3 pl-3 text-xs leading-5 text-text-secondary">
               {entry.exam.notes}
             </p>
           ) : null}
-          <div className="mt-1">
+          <div className="col-span-full lg:mt-1">
             <Link
               href="/exams"
               className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-text-secondary hover:text-text"
@@ -991,6 +998,58 @@ export default function TodayPage() {
     );
   }
 
+  const weekInfo = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {isTodayVacationWeek ? (
+        <span className="tag tone-warn">{vacationWeekBadge}</span>
+      ) : examSessionActive ? (
+        <span className="tag tone-exam">{copy.today.examSessionTag}</span>
+      ) : (
+        <>
+          {todayParity ? (
+            <span className="tag tone-accent max-lg:hidden">
+              {todayParity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
+            </span>
+          ) : null}
+          {weekNumber !== null && weekNumber >= 1 ? (
+            <span className="tag tone-muted">
+              {copy.today.weekWord} {weekNumber}
+            </span>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+
+  const progress = (
+    <>
+      {dayCombo.total > 0 ? (
+        <span className="meta inline-flex flex-wrap items-center gap-1.5">
+          <span>
+            {dayCombo.logged}/{dayCombo.total} {copy.today.logged}
+          </span>
+          {dayCombo.current > 0 ? (
+            <InfoTip tip={copy.arcadeTips.combo}>
+              <span ref={comboBadgeRef} className="tag tag-square streak-pill">{dayCombo.current}x COMBO</span>
+            </InfoTip>
+          ) : null}
+        </span>
+      ) : null}
+      {dayCombo.dayFc ? (
+        <InfoTip tip={copy.arcadeTips.dayFc}>
+          <span ref={dayFcRef} className="tag rank-fc">{copy.today.dayFullCombo}</span>
+        </InfoTip>
+      ) : null}
+      <Link
+        href="/week"
+        className="ml-auto inline-flex min-h-11 lg:ml-0 lg:min-h-9 items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text"
+      >
+        {copy.today.openWeek}
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </Link>
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -1005,97 +1064,57 @@ export default function TodayPage() {
               ? `${semester.name} / ${activeBreak.label}`
               : semester.name
         }
-        meta={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isTodayVacationWeek ? (
-              <span className="tag tone-warn">{vacationWeekBadge}</span>
-            ) : examSessionActive ? (
-              <span className="tag tone-exam">{copy.today.examSessionTag}</span>
-            ) : (
-              <>
-                {todayParity ? (
-                  <span className="tag tone-accent">
-                    {todayParity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
-                  </span>
-                ) : null}
-                {weekNumber !== null && weekNumber >= 1 ? (
-                  <span className="tag tone-muted">
-                    {copy.today.weekWord} {weekNumber}
-                  </span>
-                ) : null}
-              </>
-            )}
-          </div>
-        }
+        meta={weekInfo}
+        metaClassName="max-lg:hidden"
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
-          {nextClass && (
-            <section className="panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.04em] text-accent-ink">{copy.today.nextClass}</p>
-                <h2 className="mt-1 text-lg font-semibold text-text">{nextClass.subjectName}</h2>
-                <p className="mt-1 font-mono text-xs text-text-secondary">
-                  {formatDateMedium(nextClass.date, locale)} · {nextClass.startTime}–{nextClass.endTime}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">
-                {nextClass.professorName ? (
-                  <span
-                    className="max-w-[160px] truncate font-mono text-[11px] leading-4 text-text-muted"
-                    title={nextClass.professorName}
-                  >
-                    {nextClass.professorName}
+          <div className="flex flex-col lg:contents">
+            {nextClass && (
+              <section className="panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.04em] text-accent-ink">{copy.today.nextClass}</p>
+                  <h2 className="mt-1 text-lg font-semibold text-text">{nextClass.subjectName}</h2>
+                  <p className="mt-1 font-mono text-xs text-text-secondary">
+                    {formatDateMedium(nextClass.date, locale)} · {nextClass.startTime}–{nextClass.endTime}
+                  </p>
+                </div>
+                <div className="flex max-w-full flex-wrap items-center justify-end gap-2.5 lg:shrink-0">
+                  {nextClass.professorName ? (
+                    <span
+                      className="max-w-[160px] truncate font-mono text-[11px] leading-4 text-text-muted"
+                      title={nextClass.professorName}
+                    >
+                      {nextClass.professorName}
+                    </span>
+                  ) : null}
+                  <RoomLocation room={context.rooms.find(room => room.id === nextClass.roomId)} fallback={nextClass.roomLabel} onOpen={openRoom} />
+                </div>
+              </section>
+            )}
+            <div className="order-first mb-2 flex flex-wrap items-center gap-x-2 lg:order-none gap-y-1 lg:mb-3 lg:justify-between lg:gap-3">
+              <div className="lg:hidden">{weekInfo}</div>
+              <h2 className="section-heading max-lg:sr-only">
+                <span className="index">{copy.today.agenda}</span>
+                <span className="slash" aria-hidden="true">
+                  /
+                </span>
+                <span>
+                  {occurrences.length} {occurrences.length === 1 ? copy.today.classOne : copy.today.classMany}
+                  {examsToday.length > 0
+                    ? ` / ${examsToday.length} ${examsToday.length === 1 ? copy.today.examOne : copy.today.examMany}`
+                    : ""}
+                </span>
+              </h2>
+              <div className="contents lg:flex lg:flex-wrap lg:items-center lg:gap-x-2.5 lg:gap-y-1">
+                {occurrences.length > 0 ? (
+                  <span className="meta max-lg:hidden">
+                    {remainingClassesToday > 0 ? copy.today.classesLeft(remainingClassesToday) : copy.today.allDone}
                   </span>
                 ) : null}
-                <RoomLocation room={context.rooms.find(room => room.id === nextClass.roomId)} fallback={nextClass.roomLabel} onOpen={openRoom} />
+                {progress}
               </div>
-            </section>
-          )}
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-heading">
-              <span className="index">{copy.today.agenda}</span>
-              <span className="slash" aria-hidden="true">
-                /
-              </span>
-              <span>
-                {occurrences.length} {occurrences.length === 1 ? copy.today.classOne : copy.today.classMany}
-                {examsToday.length > 0
-                  ? ` / ${examsToday.length} ${examsToday.length === 1 ? copy.today.examOne : copy.today.examMany}`
-                  : ""}
-              </span>
-            </h2>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {occurrences.length > 0 ? (
-                <span className="meta">
-                  {remainingClassesToday > 0 ? copy.today.classesLeft(remainingClassesToday) : copy.today.allDone}
-                </span>
-              ) : null}
-              {dayCombo.total > 0 ? (
-                <span className="meta inline-flex items-center gap-1.5">
-                  <span>
-                    {dayCombo.logged}/{dayCombo.total} {copy.today.logged}
-                  </span>
-                  {dayCombo.current > 0 ? (
-                    <InfoTip tip={copy.arcadeTips.combo}>
-                      <span ref={comboBadgeRef} className="tag tag-square streak-pill">{dayCombo.current}x COMBO</span>
-                    </InfoTip>
-                  ) : null}
-                </span>
-              ) : null}
-              {dayCombo.dayFc ? (
-                <InfoTip tip={copy.arcadeTips.dayFc}>
-                  <span ref={dayFcRef} className="tag rank-fc">{copy.today.dayFullCombo}</span>
-                </InfoTip>
-              ) : null}
-              <Link
-                href="/week"
-                className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text"
-              >
-                {copy.today.openWeek}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </Link>
             </div>
           </div>
 
@@ -1217,7 +1236,7 @@ export default function TodayPage() {
                             <button
                               key={option.status}
                               type="button"
-                              className="chip min-h-9 rounded-md px-2 py-1 text-xs whitespace-nowrap"
+                              className="chip min-h-9 rounded-md px-2 py-1 text-xs lg:whitespace-nowrap"
                               disabled={!online || savingKey !== null}
                               onClick={() => void handleQuickLog(occ, option.status, null, occ.date)}
                             >
@@ -1320,7 +1339,7 @@ export default function TodayPage() {
                 <span className="tag tone-muted">starts {formatDateShort(semester.start_date, locale)}</span>
               ) : (
                 <>
-                  <span className="tag tone-accent">
+                  <span className="tag tone-accent max-lg:hidden">
                     {todayParity === "odd" ? copy.today.oddWeek : copy.today.evenWeek}
                   </span>
                   {weekNumber !== null && weekNumber >= 1 ? (

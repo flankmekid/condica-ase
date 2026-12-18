@@ -632,7 +632,7 @@ export default function AttendancePage() {
           </div>
         )
       ) : (
-        <ScrollBatchContainer className="grid items-start gap-x-4 gap-y-8 xl:grid-cols-2" deps={[filteredGrouped.length, componentCount]}>
+        <ScrollBatchContainer className="grid items-start gap-x-4 gap-y-3 lg:gap-y-8 xl:grid-cols-2" deps={[filteredGrouped.length, componentCount]}>
           {filteredGrouped.map((group) => (
             <section key={group.subject.id} className={group.components.length > 1 ? "min-w-0 xl:col-span-2" : "min-w-0"}>
               <div data-batch-item className="mb-3 flex flex-wrap items-center gap-2">

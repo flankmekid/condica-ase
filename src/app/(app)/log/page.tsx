@@ -1,5 +1,7 @@
 "use client";
 
+import { ProofInput } from "@/components/attendance/ProofInput";
+
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -103,7 +105,6 @@ function QuickLogForm({
   const [guestGroupCode, setGuestGroupCode] = useState(existingLog?.guest_group_code ?? "");
   const [note, setNote] = useState(existingLog?.note ?? "");
   const [proofFile, setProofFile] = useState<File | null>(null);
-  const [fileInputKey, setFileInputKey] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [savingStatus, setSavingStatus] = useState<"present" | "absent" | "no_sheet" | null>(null);
   const online = useOnline();
@@ -151,7 +152,6 @@ function QuickLogForm({
         notify(`${componentDisplayName(component)}: ${ATTENDANCE_STATUS_LABEL[status].toLowerCase()} on ${date}.`);
       }
       setProofFile(null);
-      setFileInputKey((current) => current + 1);
       pulseElement(actionButtonRefs.current[status] ?? null, { scale: 1.06, reduced: reducedMotion });
       onSaved(result.log);
     } catch (saveError) {
@@ -287,24 +287,7 @@ function QuickLogForm({
             />
           </div>
 
-          <div>
-            <label htmlFor="log-page-proof" className="label">
-              photo proof
-            </label>
-            <input
-              key={fileInputKey}
-              id="log-page-proof"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="block w-full cursor-pointer rounded-md border border-border bg-bg px-3 py-2 text-sm text-text-secondary file:mr-3 file:rounded file:border-0 file:bg-surface-hover file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-text-secondary hover:border-text-muted"
-              onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
-              disabled={Boolean(savingStatus)}
-            />
-            <p className="hint">
-              {proofFile ? `Selected: ${proofFile.name}` : "Optional. Resized to WebP before upload; stored privately."}
-            </p>
-          </div>
+          <ProofInput file={proofFile} onChange={setProofFile} disabled={Boolean(savingStatus)} />
 
           <div className="border-t border-border pt-5">
             <p className="label">save this session as</p>

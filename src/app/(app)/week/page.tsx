@@ -643,7 +643,7 @@ export default function WeekPage() {
         type="button"
         onClick={() => openOccurrence(occurrence)}
         className={cn(
-          "w-full rounded-md border border-border bg-bg p-2.5 text-left transition-colors hover:bg-surface-hover",
+          "w-full rounded-md border border-border bg-bg p-3.5 text-left lg:p-2.5 transition-colors hover:bg-surface-hover",
           occurrence.isCancelled ? "occurrence-cancelled hatch-left" : ""
         )}
         style={occurrence.isCancelled ? undefined : { borderLeftColor: occurrence.subjectColor, borderLeftWidth: 3 }}
@@ -661,11 +661,11 @@ export default function WeekPage() {
             </span>
           ) : null}
         </div>
-        <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{occurrence.subjectName}</p>
-        <p className="mt-1 truncate font-mono text-[11px] leading-4 text-text-muted">{metaLine}</p>
+        <p className="mt-1 text-sm font-semibold lg:line-clamp-2 lg:text-xs leading-snug text-text">{occurrence.subjectName}</p>
+        <p className="mt-1 font-mono text-xs lg:truncate lg:text-[11px] leading-4 text-text-muted">{metaLine}</p>
         {occurrence.professorName &&
         occurrence.professorName.toLowerCase() !== componentName.toLowerCase() ? (
-          <p className="mt-0.5 truncate font-mono text-[10px] leading-4 text-text-muted/80" title={occurrence.professorName}>
+          <p className="mt-0.5 font-mono text-xs lg:truncate lg:text-[10px] leading-4 text-text-muted/80" title={occurrence.professorName}>
             {occurrence.professorName}
           </p>
         ) : null}
@@ -691,7 +691,7 @@ export default function WeekPage() {
       <Link
         key={`exam:${entry.exam.id}`}
         href="/exams"
-        className="exam-card-compact block w-full p-2.5 text-left transition-colors"
+        className="exam-card-compact block w-full p-3.5 lg:p-2.5 text-left transition-colors"
         aria-label={`${entry.subject.name} exam, ${entry.time}, ${fmtTag(entry.exam)}`}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -702,8 +702,8 @@ export default function WeekPage() {
             </span>
           ) : null}
         </div>
-        <p className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-text">{entry.subject.name}</p>
-        <p className="mt-1 truncate font-mono text-[11px] leading-4 text-text-muted">
+        <p className="mt-1 text-sm font-semibold lg:line-clamp-2 lg:text-xs leading-snug text-text">{entry.subject.name}</p>
+        <p className="mt-1 font-mono text-xs lg:truncate lg:text-[11px] leading-4 text-text-muted">
           {entry.room?.code || copy.exams.roomTbd} / {copy.today.examOne}
         </p>
         <span className="tag tag-square tone-exam mt-2">{fmtTag(entry.exam)}</span>
@@ -1082,7 +1082,7 @@ export default function WeekPage() {
               </p>
             ) : null;
           })()}
-          <div className="space-y-2 p-3">
+          <div className="space-y-2.5 p-3 lg:space-y-2">
             {activeDayOccurrences.length === 0 && activeDayExams.length === 0 ? (
               <p className="rounded-md border border-dashed border-border px-3 py-5 text-center font-mono text-[10px] leading-5 text-text-muted">
                 {copy.week.noSessionsDay}

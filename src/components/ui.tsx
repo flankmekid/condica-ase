@@ -24,6 +24,7 @@ export function PageHeader({
   title,
   description,
   meta,
+  metaClassName,
   actions,
   compact = false
 }: {
@@ -32,6 +33,7 @@ export function PageHeader({
   title: string;
   description?: string;
   meta?: ReactNode;
+  metaClassName?: string;
   actions?: ReactNode;
   compact?: boolean;
 }) {
@@ -67,7 +69,7 @@ export function PageHeader({
           ) : null}
         </div>
         {meta || actions ? (
-          <div data-header-item className="flex shrink-0 flex-wrap items-center gap-2">
+          <div data-header-item className={cn("flex shrink-0 flex-wrap items-center gap-2", metaClassName)}>
             {meta}
             {actions}
           </div>

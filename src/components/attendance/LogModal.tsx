@@ -1,5 +1,7 @@
 "use client";
 
+import { ProofInput } from "@/components/attendance/ProofInput";
+
 import { useState, type FormEvent } from "react";
 import { DateInput } from "@/components/DateInput";
 import { Modal } from "@/components/Modal";
@@ -247,23 +249,7 @@ export function AttendanceLogModal({
           />
         </div>
 
-        <div>
-          <label htmlFor="log-modal-proof" className="label">
-            photo proof
-          </label>
-          <input
-            id="log-modal-proof"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="block w-full cursor-pointer rounded-md border border-border bg-bg px-3 py-2 text-sm text-text-secondary file:mr-3 file:rounded file:border-0 file:bg-surface-hover file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-text-secondary hover:border-text-muted"
-            onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
-            disabled={saving}
-          />
-          <p className="hint">
-            {proofFile ? `Selected: ${proofFile.name}` : "Optional. Resized to WebP before upload; stored privately."}
-          </p>
-        </div>
+        <ProofInput file={proofFile} onChange={setProofFile} disabled={saving} />
 
         {formError ? <FormError message={formError} /> : null}
       </form>

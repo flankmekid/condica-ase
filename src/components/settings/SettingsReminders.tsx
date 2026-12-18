@@ -169,7 +169,7 @@ export function SettingsReminders() {
 
   return (
     <>
-      <SettingsSection icon={KeyRound} title={copy.settings.remindersTitle}>
+      <SettingsSection icon={KeyRound} id="reminders" title={copy.settings.remindersTitle}>
         {loading ? (
           <div className="space-y-3">
             <div className="skeleton h-16 w-full" />
